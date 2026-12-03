@@ -55,6 +55,7 @@ export const payrollDataSheetSchema = z.object({
   baseHoursPaid: z.number().optional(),
   overtimeHours: z.number().optional(),
   breakHours: z.number().optional(),
+  ratePerDay: z.number().optional(),
   hourlyRate: z.number().optional(),
   overtimeMultiplier: z.number().optional(),
   sssRate: z.number().optional(),

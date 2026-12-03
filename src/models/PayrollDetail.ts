@@ -23,6 +23,7 @@ export interface IPayrollDetail extends Document {
   baseHoursPaid?: number;
   overtimeHours?: number;
   breakHours?: number;
+  ratePerDay?: number;
   hourlyRate?: number;
   overtimeMultiplier?: number;
   sssRate?: number;
@@ -61,6 +62,7 @@ const PayrollDetailSchema = new Schema<IPayrollDetail>({
   baseHoursPaid: { type: Number },
   overtimeHours: { type: Number },
   breakHours: { type: Number },
+  ratePerDay: { type: Number },
   hourlyRate: { type: Number },
   overtimeMultiplier: { type: Number },
   sssRate: { type: Number },
@@ -81,6 +83,7 @@ PayrollDetailSchema.index({ run: 1, employee: 1 }, { unique: true });
 const existingPayrollDetailModel = mongoose.models.PayrollDetail;
 const payrollDetailPaths = [
   'breakHours',
+  'ratePerDay',
   'pointPay',
   'pointsEarned',
   'payMethod',

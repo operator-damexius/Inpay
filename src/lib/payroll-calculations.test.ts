@@ -36,6 +36,7 @@ describe('calculatePayroll', () => {
     })).toEqual({
       baseHoursPaid: 8,
       overtimeHours: 2,
+      ratePerDay: 800,
       hourlyRate: 100,
       regularPay: 800,
       overtimePay: 260,
@@ -60,6 +61,16 @@ describe('calculatePayroll', () => {
     expect(result.baseHoursPaid).toBe(10);
     expect(result.regularPay).toBe(1000);
     expect(result.overtimePay).toBe(0);
+  });
+
+  it('returns the daily rate used for the payroll calculation', () => {
+    const result = calculatePayroll({
+      ...defaultSettings,
+      totalHours: 8,
+      overtimeHours: 0,
+    });
+
+    expect(result.ratePerDay).toBe(800);
   });
 
   it('includes approved point earnings in gross pay and 13th-month accrual', () => {

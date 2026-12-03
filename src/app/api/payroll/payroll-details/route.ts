@@ -20,7 +20,7 @@ export const GET = withErrorHandler(async (req: Request) => {
     throw new ApiError('Payroll run not found.', 404);
   }
   const details = await PayrollDetail.find({ run: runId })
-    .populate('employee')
+    .populate({ path: 'employee', model: Employee })
     .sort({ 'employee.employeeNo': 1 })
     .lean();
   return NextResponse.json(details);

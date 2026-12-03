@@ -307,6 +307,7 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
         baseHoursPaid: calculation.baseHoursPaid,
         overtimeHours: payMethod === 'points' ? 0 : calculation.overtimeHours,
         breakHours: payMethod === 'points' ? 0 : attendance.breakHours,
+        ratePerDay: calculation.ratePerDay,
         hourlyRate: calculation.hourlyRate,
         overtimeMultiplier: payrollSettings.payrollOvertimeEnabled
           ? payrollSettings.payrollOvertimeMultiplier

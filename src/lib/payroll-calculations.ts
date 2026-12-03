@@ -16,6 +16,7 @@ export interface PayrollCalculationInput {
 export interface PayrollCalculation {
   baseHoursPaid: number;
   overtimeHours: number;
+  ratePerDay: number;
   hourlyRate: number;
   regularPay: number;
   overtimePay: number;
@@ -160,6 +161,7 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
   return {
     baseHoursPaid,
     overtimeHours,
+    ratePerDay: input.ratePerDay,
     hourlyRate,
     regularPay,
     overtimePay,

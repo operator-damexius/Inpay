@@ -117,3 +117,361 @@
     animation: none;
   }
 }
+
+@media print {
+  body.payroll-report-print {
+    min-height: 0 !important;
+    background: #fff !important;
+    color: #17212b !important;
+    font-family: Arial, sans-serif;
+    font-size: 9pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.payroll-report-print .min-h-screen {
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  body.payroll-report-print main {
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #17212b !important;
+  }
+
+  .payroll-print-document {
+    color: #17212b !important;
+    font-size: 9pt;
+    line-height: 1.35;
+  }
+
+  .payroll-print-header,
+  .payroll-print-slip-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    border-bottom: 2px solid #087c91;
+    padding-bottom: 12px;
+  }
+
+  .payroll-print-kicker {
+    margin: 0 0 4px;
+    color: #087c91;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+
+  .payroll-print-header h1,
+  .payroll-print-payslips-heading h2,
+  .payroll-print-slip-header h3 {
+    margin: 0;
+    color: #10283a;
+    font-size: 20pt;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .payroll-print-header > div:first-child > p:last-child {
+    margin: 4px 0 0;
+    color: #526573;
+  }
+
+  .payroll-print-period {
+    max-width: 40%;
+    text-align: right;
+  }
+
+  .payroll-print-period span,
+  .payroll-print-slip-header span,
+  .payroll-print-employee span,
+  .payroll-print-work span {
+    display: block;
+    color: #526573;
+    font-size: 8pt;
+  }
+
+  .payroll-print-period strong,
+  .payroll-print-slip-header strong {
+    display: block;
+    margin-top: 3px;
+    color: #10283a;
+    font-size: 10pt;
+  }
+
+  .payroll-print-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 14px 0 9px;
+  }
+
+  .payroll-print-metrics > div {
+    border: 1px solid #d5e0e7;
+    padding: 8px;
+  }
+
+  .payroll-print-metrics span {
+    display: block;
+    color: #526573;
+    font-size: 8pt;
+  }
+
+  .payroll-print-metrics strong {
+    display: block;
+    margin-top: 3px;
+    color: #10283a;
+    font-size: 11pt;
+  }
+
+  .payroll-print-metrics .payroll-print-net-metric {
+    border-color: #82cdb2;
+    background: #e8f7f1;
+  }
+
+  .payroll-print-status {
+    margin: 0 0 14px;
+    color: #526573;
+    font-size: 8pt;
+  }
+
+  .payroll-print-section-title,
+  .payroll-print-payslips-heading h2 {
+    margin: 0 0 8px;
+    color: #10283a;
+    font-size: 13pt;
+    font-weight: 700;
+  }
+
+  .payroll-print-register {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 8pt;
+  }
+
+  .payroll-print-col-employee {
+    width: 22%;
+  }
+
+  .payroll-print-col-method {
+    width: 12%;
+  }
+
+  .payroll-print-register th,
+  .payroll-print-register td {
+    border-bottom: 1px solid #d5e0e7;
+    padding: 6px 5px;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .payroll-print-register thead th {
+    border-top: 1px solid #b8c8d2;
+    background: #eaf1f5;
+    color: #10283a;
+    font-size: 7pt;
+    font-weight: 700;
+  }
+
+  .payroll-print-register thead {
+    display: table-header-group;
+  }
+
+  .payroll-print-register tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .payroll-print-register tbody th {
+    font-weight: 600;
+  }
+
+  .payroll-print-register .numeric {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .payroll-print-register tfoot th,
+  .payroll-print-register tfoot td {
+    border-top: 2px solid #10283a;
+    background: #f0f4f6;
+    color: #10283a;
+    font-weight: 700;
+  }
+
+  .payroll-print-register-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 8px;
+    color: #526573;
+    font-size: 7pt;
+  }
+
+  .payroll-print-register-footer p {
+    margin: 0;
+  }
+
+  .payroll-print-payslips {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .payroll-print-payslips-heading {
+    margin-bottom: 14px;
+    border-bottom: 1px solid #d5e0e7;
+    padding-bottom: 8px;
+  }
+
+  .payroll-print-payslips-heading > p:last-child {
+    margin: 4px 0 0;
+    color: #526573;
+    font-size: 8pt;
+  }
+
+  .payroll-print-slip {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #c8d5dd;
+    padding: 16px;
+  }
+
+  .payroll-print-slip + .payroll-print-slip {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .payroll-print-slip-header {
+    align-items: center;
+    border-bottom-width: 1px;
+    padding-bottom: 10px;
+  }
+
+  .payroll-print-slip-header h3 {
+    font-size: 16pt;
+  }
+
+  .payroll-print-slip-header > div:last-child {
+    text-align: right;
+  }
+
+  .payroll-print-employee {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 12px;
+    border-bottom: 1px solid #d5e0e7;
+    padding: 11px 0;
+  }
+
+  .payroll-print-employee strong,
+  .payroll-print-work strong {
+    display: block;
+    margin-top: 3px;
+    color: #10283a;
+    font-size: 9pt;
+  }
+
+  .payroll-print-work {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    border-bottom: 1px solid #d5e0e7;
+    padding: 10px 0;
+  }
+
+  .payroll-print-work strong {
+    font-size: 8pt;
+  }
+
+  .payroll-print-slip-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .payroll-print-slip-grid section {
+    border: 1px solid #d5e0e7;
+    padding: 10px;
+  }
+
+  .payroll-print-slip-grid h4,
+  .payroll-print-employer h4 {
+    margin: 0 0 7px;
+    color: #10283a;
+    font-size: 9pt;
+    font-weight: 700;
+  }
+
+  .payroll-print-slip-grid dl,
+  .payroll-print-employer dl {
+    margin: 0;
+  }
+
+  .payroll-print-slip-grid dl > div,
+  .payroll-print-employer dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+  }
+
+  .payroll-print-slip-grid dt,
+  .payroll-print-employer dt {
+    color: #526573;
+  }
+
+  .payroll-print-slip-grid dd,
+  .payroll-print-employer dd {
+    margin: 0;
+    color: #17212b;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .payroll-print-slip-grid .payroll-print-subtotal {
+    margin-top: 4px;
+    border-top: 1px solid #b8c8d2;
+    padding-top: 7px;
+    font-weight: 700;
+  }
+
+  .payroll-print-net {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    border: 1px solid #82cdb2;
+    background: #e8f7f1;
+    padding: 10px 12px;
+    color: #10283a;
+    font-weight: 700;
+  }
+
+  .payroll-print-net strong {
+    font-size: 16pt;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .payroll-print-employer {
+    margin-top: 10px;
+    border: 1px solid #d5e0e7;
+    padding: 9px 10px;
+  }
+
+  .payroll-print-employer h4 {
+    font-size: 8pt;
+  }
+
+  .payroll-print-slip-footer {
+    margin-top: 10px;
+    color: #526573;
+    font-size: 7pt;
+  }
+}

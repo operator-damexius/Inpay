@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Play, RefreshCw } from 'lucide-react';
+import { Play, RefreshCw, Trash2 } from 'lucide-react';
 
 type Run = {
   _id: string;
@@ -19,10 +19,12 @@ export default function PayrollPage() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [markingPaidId, setMarkingPaidId] = useState('');
   const [approvingId, setApprovingId] = useState('');
   const [creating, setCreating] = useState(false);
   const [computingId, setComputingId] = useState('');
+  const [deletingId, setDeletingId] = useState('');
 
   useEffect(() => {
     fetch('/api/payroll/payroll-runs')
@@ -38,6 +40,7 @@ export default function PayrollPage() {
 
   const createRun = async () => {
     setError('');
+    setNotice('');
     setCreating(true);
     try {
       const response = await fetch('/api/payroll/payroll-runs', {
@@ -113,6 +116,29 @@ export default function PayrollPage() {
     }
   };
 
+  const deleteRun = async (run: Run) => {
+    const period = `${new Date(run.periodStart).toLocaleDateString()} — ${new Date(run.periodEnd).toLocaleDateString()}`;
+    const confirmed = window.confirm(
+      `Delete the payroll run for ${period}? Its generated payslips will be removed, and linked approved output tasks will be available for a new run. Attendance and employee records will not be affected. This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setError('');
+    setNotice('');
+    setDeletingId(run._id);
+    try {
+      const response = await fetch(`/api/payroll/payroll-runs/${run._id}`, { method: 'DELETE' });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'Could not delete payroll run.');
+      setRuns((current) => current.filter((item) => item._id !== run._id));
+      setNotice(`Deleted the payroll run for ${period}. You can now create a new run for this period.`);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not delete payroll run.');
+    } finally {
+      setDeletingId('');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -120,6 +146,7 @@ export default function PayrollPage() {
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-800">{notice}</p>}
 
       <div className="bg-white rounded-lg shadow border border-gray-200 p-6">
         <h2 className="text-lg font-semibold mb-4">Create New Run</h2>
@@ -142,6 +169,9 @@ export default function PayrollPage() {
 
       <div className="bg-white rounded-lg shadow border border-gray-200">
         <h2 className="text-lg font-semibold p-4 border-b border-gray-200">Runs</h2>
+        <p className="px-4 pt-3 text-sm text-gray-600">
+          Open and unapproved runs can be deleted. Approved or paid runs are kept for payroll history.
+        </p>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -174,26 +204,27 @@ export default function PayrollPage() {
                       )}
                     </td>
                     <td className="text-right">
-                      {r.status === 'Open' && (
-                        <button
-                          className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
-                          onClick={() => compute(r._id)}
-                          disabled={computingId === r._id}
-                        >
-                          <Play size={14} /> {computingId === r._id ? 'Computing...' : 'Compute'}
-                        </button>
-                      )}
-                      {r.status === 'Closed' && (
-                        <button
-                          className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
-                          onClick={() => markPaid(r._id)}
-                          disabled={markingPaidId === r._id}
-                        >
-                          <RefreshCw size={14} /> Mark Paid
-                        </button>
-                      )}
-                      {r.status === 'Review' && (
-                        <>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {r.status === 'Open' && (
+                          <button
+                            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                            onClick={() => compute(r._id)}
+                            disabled={computingId === r._id || deletingId !== ''}
+                          >
+                            <Play size={14} /> {computingId === r._id ? 'Computing...' : 'Compute'}
+                          </button>
+                        )}
+                        {r.status === 'Closed' && (
+                          <button
+                            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                            onClick={() => markPaid(r._id)}
+                            disabled={markingPaidId === r._id || deletingId !== ''}
+                          >
+                            <RefreshCw size={14} /> Mark Paid
+                          </button>
+                        )}
+                        {r.status === 'Review' && (
+                          <>
                           <a
                             href={`/payroll/reports?run=${r._id}`}
                             className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
@@ -203,20 +234,30 @@ export default function PayrollPage() {
                           <button
                             className="btn-primary text-xs"
                             onClick={() => approve(r._id)}
-                            disabled={approvingId === r._id}
+                            disabled={approvingId === r._id || deletingId !== ''}
                           >
                             {approvingId === r._id ? 'Approving…' : 'Approve & lock'}
                           </button>
-                        </>
-                      )}
-                      {r.status !== 'Open' && (
-                        <a
-                          href={`/payroll/reports?run=${r._id}`}
-                          className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
-                        >
-                          Payslips
-                        </a>
-                      )}
+                          </>
+                        )}
+                        {(r.status === 'Closed' || r.status === 'Paid') && (
+                          <a
+                            href={`/payroll/reports?run=${r._id}`}
+                            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                          >
+                            Payslips
+                          </a>
+                        )}
+                        {(r.status === 'Open' || r.status === 'Review') && (
+                          <button
+                            className="btn-ghost border-red-300 bg-white text-red-700 hover:bg-red-50 focus:ring-red-400 text-xs"
+                            onClick={() => deleteRun(r)}
+                            disabled={deletingId !== ''}
+                          >
+                            <Trash2 size={14} /> {deletingId === r._id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

@@ -95,7 +95,7 @@ export default function StockPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Stock Status</h1>
+        <h1 className="text-2xl font-bold text-white">Stock Status</h1>
       </div>
 
       <div className="bg-white rounded-lg shadow border border-gray-200 p-4">
@@ -107,21 +107,21 @@ export default function StockPage() {
         />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
           <div>
-            <div className="text-xs font-semibold text-gray-500 uppercase">Items Listed</div>
+            <div className="text-xs font-semibold text-gray-600 uppercase">Items Listed</div>
             <div className="font-bold">{listedItems}</div>
           </div>
           <div>
-            <div className="text-xs font-semibold text-gray-500 uppercase">Total Value</div>
+            <div className="text-xs font-semibold text-gray-600 uppercase">Total Value</div>
             <div className="font-bold">₱{filtered.reduce((sum, row) => sum + row.item.price * row.quantity, 0).toFixed(2)}</div>
           </div>
           <div>
-            <div className="text-xs font-semibold text-gray-500 uppercase">Low Stock</div>
+            <div className="text-xs font-semibold text-gray-600 uppercase">Low Stock</div>
             <div className="font-bold text-red-600">
               {filtered.filter((row) => row.item.reorderLevel > 0 && row.quantity <= row.item.reorderLevel).length}
             </div>
           </div>
           <div>
-            <div className="text-xs font-semibold text-gray-500 uppercase">Total On Hand</div>
+            <div className="text-xs font-semibold text-gray-600 uppercase">Total On Hand</div>
             <div className="font-bold">{filtered.reduce((sum, row) => sum + row.quantity, 0)}</div>
           </div>
         </div>
@@ -147,11 +147,11 @@ export default function StockPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={10} className="text-gray-500 text-center py-8">Loading...</td></tr>
+              <tr><td colSpan={10} className="text-gray-600 text-center py-8">Loading...</td></tr>
             ) : loadError ? (
               <tr><td colSpan={10} className="text-red-600 text-center py-8">{loadError}</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={10} className="text-gray-500 text-center py-8">No items.</td></tr>
+              <tr><td colSpan={10} className="text-gray-600 text-center py-8">No items.</td></tr>
             ) : (
               filtered.map(({ key, item, location, quantity, needsLocation }) => {
                 const low = item.reorderLevel > 0 && quantity <= item.reorderLevel;

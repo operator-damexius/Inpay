@@ -79,8 +79,8 @@ export default function UnitsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Units</h1>
-          <p className="text-gray-600">Create units of measure to assign to inventory items.</p>
+          <h1 className="text-2xl font-bold text-white">Units</h1>
+          <p className="text-white">Create units of measure to assign to inventory items.</p>
         </div>
         <Link href="/inventory/items" className="btn-ghost">Inventory Items</Link>
       </div>
@@ -121,16 +121,16 @@ export default function UnitsPage() {
       <div className="bg-white rounded-lg shadow border border-gray-200">
         <div className="p-4 border-b border-gray-200 font-semibold text-gray-900">Available Units</div>
         {loading ? (
-          <p className="p-6 text-gray-500">Loading units...</p>
+          <p className="p-6 text-gray-600">Loading units...</p>
         ) : units.length === 0 ? (
-          <p className="p-6 text-gray-500">No units yet. Add one above to select it for an item.</p>
+          <p className="p-6 text-gray-600">No units yet. Add one above to select it for an item.</p>
         ) : (
           <ul className="divide-y divide-gray-200">
             {units.map((unit) => (
               <li key={unit._id} className="p-4 flex items-center gap-3">
-                <Ruler size={18} className="text-gray-500" />
+                <Ruler size={18} className="text-gray-600" />
                 <span className="font-medium text-gray-900">{unit.name}</span>
-                <span className="text-sm text-gray-500">{unit.code}</span>
+                <span className="text-sm text-gray-600">{unit.code}</span>
               </li>
             ))}
           </ul>

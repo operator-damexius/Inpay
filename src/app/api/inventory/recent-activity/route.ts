@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import '@/models/Item';
 import '@/models/Location';
 import Purchase from '@/models/Purchase';
-import Sale from '@/models/Sale';
 import StockAdjustment from '@/models/StockAdjustment';
 import StockTransfer from '@/models/StockTransfer';
 import '@/models/Unit';
@@ -60,7 +59,7 @@ const unitCode = (item: PopulatedItem | null) => item?.unit?.code || item?.unit?
 
 export const GET = withErrorHandler(async () => {
   await connectToDatabase();
-  const [adjustments, purchases, transfers, sales] = await Promise.all([
+  const [adjustments, purchases, transfers] = await Promise.all([
     StockAdjustment.find()
       .populate({ path: 'item', populate: { path: 'unit', select: 'code name' } })
       .populate({ path: 'location', select: 'name' })
@@ -77,11 +76,6 @@ export const GET = withErrorHandler(async () => {
       .populate({ path: 'item', populate: { path: 'unit', select: 'code name' } })
       .populate({ path: 'fromLocation toLocation', select: 'name' })
       .sort({ completedAt: -1, createdAt: -1 })
-      .limit(5)
-      .lean(),
-    Sale.find()
-      .populate({ path: 'location', select: 'name' })
-      .sort({ createdAt: -1 })
       .limit(5)
       .lean(),
   ]);
@@ -144,17 +138,6 @@ export const GET = withErrorHandler(async () => {
         description: `Transfer received · ${fromLocation?.name || 'Unknown'} → ${toLocation?.name || 'Unknown'}`,
         quantityLabel: `${transfer.qty}${unit ? ` ${unit}` : ''}`,
         createdAt: (transfer.completedAt || transfer.createdAt).toISOString(),
-      };
-    }),
-    ...sales.map((sale) => {
-      const location = getPopulatedLocation(sale.location);
-      return {
-        id: `sale:${getId(sale._id)}`,
-        kind: 'sale' as const,
-        title: `Receipt ${sale.receiptNo}`,
-        description: `POS sale · ${location?.name || 'Location unavailable'}`,
-        quantityLabel: `${sale.items.length} item${sale.items.length === 1 ? '' : 's'}`,
-        createdAt: sale.createdAt.toISOString(),
       };
     }),
   ];

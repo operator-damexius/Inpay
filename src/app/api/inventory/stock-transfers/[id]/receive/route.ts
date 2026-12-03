@@ -48,8 +48,7 @@ export const POST = withErrorHandler(async (
         transfer.item,
         transfer.toLocation,
         transfer.qty,
-        session,
-        removed.cogsEligibleQuantity
+        session
       );
 
       const updated = await StockTransfer.updateOne(

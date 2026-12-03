@@ -103,12 +103,12 @@ export default function EmployeeAccountsPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Employee Accounts</h1>
+        <h1 className="font-display text-2xl font-bold text-chalk">Employee Accounts</h1>
         <button className="btn-primary" onClick={() => setOpen(true)}>
           <Wallet size={18} /> Add Account
         </button>
       </div>
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-mist">
         An employee is the worker record used for attendance and payroll. An employee account tracks a separate balance
         owed to or by that worker; it is not a login account and does not currently change payroll net pay. Account
         identity details come from the linked employee record. Positive balances are owed to the employee; negative
@@ -117,9 +117,9 @@ export default function EmployeeAccountsPage() {
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       {loading ? (
-        <p className="text-gray-500">Loading...</p>
+        <p className="text-mist">Loading...</p>
       ) : accounts.length === 0 ? (
-        <p className="text-gray-500">No employee accounts yet.</p>
+        <p className="text-mist">No employee accounts yet.</p>
       ) : (
         <table className="table">
           <thead>
@@ -180,8 +180,8 @@ export default function EmployeeAccountsPage() {
 
       <div className={`fixed inset-0 z-50 flex items-center justify-center ${open ? '' : 'hidden'}`}>
         <div className="fixed inset-0 bg-black bg-opacity-50" onClick={() => setOpen(false)} />
-        <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md relative">
-          <h2 className="text-lg font-bold mb-4">Add Employee Account</h2>
+        <div className="relative w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+          <h2 className="mb-4 text-lg font-bold text-gray-900">Add Employee Account</h2>
           <form onSubmit={addAccount} className="space-y-3">
             <div>
               <label className="label">Employee</label>
@@ -250,7 +250,11 @@ export default function EmployeeAccountsPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">
@@ -263,8 +267,8 @@ export default function EmployeeAccountsPage() {
 
       <div className={`fixed inset-0 z-50 flex items-center justify-center ${editOpen ? '' : 'hidden'}`}>
         <div className="fixed inset-0 bg-black bg-opacity-50" onClick={() => setEditOpen(false)} />
-        <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md relative">
-          <h2 className="text-lg font-bold mb-4">Edit Employee Account</h2>
+        <div className="relative w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+          <h2 className="mb-4 text-lg font-bold text-gray-900">Edit Employee Account</h2>
           <form onSubmit={updateAccount} className="space-y-3">
             <input type="hidden" name="_id" value={editingId} />
             <div>
@@ -317,7 +321,11 @@ export default function EmployeeAccountsPage() {
               <label className="text-sm text-gray-700">Active</label>
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setEditOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setEditOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">

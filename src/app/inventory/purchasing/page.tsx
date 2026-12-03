@@ -86,7 +86,7 @@ export default function PurchasingPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Purchasing</h1>
+        <h1 className="text-2xl font-bold text-white">Purchasing</h1>
         <button className="btn-primary" onClick={() => setOpen(true)}>
           <ShoppingCart size={18} /> New Purchase
         </button>
@@ -112,9 +112,9 @@ export default function PurchasingPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={10} className="text-gray-500 text-center py-8">Loading...</td></tr>
+              <tr><td colSpan={10} className="text-gray-600 text-center py-8">Loading...</td></tr>
             ) : purchases.length === 0 ? (
-              <tr><td colSpan={10} className="text-gray-500 text-center py-8">No purchases yet.</td></tr>
+              <tr><td colSpan={10} className="text-gray-600 text-center py-8">No purchases yet.</td></tr>
             ) : (
               purchases.map((p) => (
                 <tr key={p._id}>
@@ -134,13 +134,13 @@ export default function PurchasingPage() {
                   <td className="text-right">
                     {p.status === 'Ordered' ? (
                       <button
-                        className="btn-ghost text-xs"
+                        className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
                         onClick={() => receive(p._id)}
                       >
                         <RefreshCw size={14} /> Receive
                       </button>
                     ) : (
-                      <span className="text-xs text-gray-500">{p.status}</span>
+                      <span className="text-xs text-gray-700">{p.status}</span>
                     )}
                   </td>
                 </tr>
@@ -261,7 +261,11 @@ export default function PurchasingPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">

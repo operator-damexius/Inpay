@@ -120,7 +120,7 @@ export default function TransfersPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Stock Transfers</h1>
+        <h1 className="text-2xl font-bold text-white">Stock Transfers</h1>
         <button className="btn-primary" onClick={() => setOpen(true)}>
           <ArrowRight size={18} /> New Transfer
         </button>
@@ -144,9 +144,9 @@ export default function TransfersPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} className="text-gray-500 text-center py-8">Loading...</td></tr>
+              <tr><td colSpan={8} className="text-gray-600 text-center py-8">Loading...</td></tr>
             ) : transfers.length === 0 ? (
-              <tr><td colSpan={8} className="text-gray-500 text-center py-8">No transfers yet.</td></tr>
+              <tr><td colSpan={8} className="text-gray-600 text-center py-8">No transfers yet.</td></tr>
             ) : (
               transfers.map((t) => (
                 <tr key={t._id}>
@@ -163,7 +163,10 @@ export default function TransfersPage() {
                   </td>
                   <td className="text-right">
                     {t.status === 'Pending' && (
-                      <button className="btn-ghost text-xs" onClick={() => receive(t._id)}>
+                      <button
+                        className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                        onClick={() => receive(t._id)}
+                      >
                         Receive
                       </button>
                     )}
@@ -235,7 +238,7 @@ export default function TransfersPage() {
               </select>
             </div>
             {form.itemId && form.fromLocationId && (
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-gray-700">
                 Available at source: {availableAtSource ?? 0}. Stock moves when the destination receives the transfer.
               </p>
             )}
@@ -271,7 +274,11 @@ export default function TransfersPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary" disabled={locs.length === 0 || items.length === 0}>

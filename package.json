@@ -11,20 +11,22 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "licenses:generate": "node scripts/generate-third-party-licenses.mjs",
     "test": "vitest run",
-    "migrate:stock-balances": "node scripts/migrate-stock-balances.js",
-    "migrate:pos-sales-to-ledger": "node scripts/migrate-pos-sales-to-ledger.js"
+    "migrate:stock-balances": "node scripts/migrate-stock-balances.js"
   },
   "dependencies": {
     "clsx": "^2.1.0",
     "date-fns": "^3.3.0",
-    "recharts": "^2.12.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.344.0",
     "mongodb": "^6.3.0",
     "mongoose": "^8.1.0",
     "next": "^16.4.6",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "recharts": "^2.12.0",
     "tailwind-merge": "^2.2.0",
     "zod": "^4.6.7"
   },

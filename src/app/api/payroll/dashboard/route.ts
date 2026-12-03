@@ -17,13 +17,18 @@ export const GET = withErrorHandler(async () => {
   const startOfTomorrow = new Date(startOfToday);
   startOfTomorrow.setUTCDate(startOfTomorrow.getUTCDate() + 1);
 
-  const [totalEmployees, presentToday, openRuns, latestRunResult, recentAttendance, processedRunsResult] = await Promise.all([
+  const [totalEmployees, presentToday, openRuns, activeRuns, latestRunResult, recentAttendance, processedRunsResult] = await Promise.all([
     Employee.countDocuments(),
     Attendance.countDocuments({
       workDate: { $gte: startOfToday, $lt: startOfTomorrow },
       timeIn: { $exists: true },
     }),
-    PayrollRun.countDocuments({ status: 'Open' }),
+    PayrollRun.countDocuments({ status: { $in: ['Open', 'Review'] } }),
+    PayrollRun.find({ status: { $in: ['Open', 'Review'] } })
+      .select('periodStart periodEnd status')
+      .sort({ periodStart: -1 })
+      .limit(3)
+      .lean(),
     PayrollRun.findOne({ status: { $in: ['Closed', 'Paid'] } })
       .sort({ periodStart: -1 })
       .lean(),
@@ -62,6 +67,12 @@ export const GET = withErrorHandler(async () => {
     totalEmployees,
     presentToday,
     openRuns,
+    activeRuns: activeRuns.map((run) => ({
+      _id: String(run._id),
+      periodStart: run.periodStart,
+      periodEnd: run.periodEnd,
+      status: run.status,
+    })),
     latestRun: latestRun
       ? {
           periodStart: latestRun.periodStart,

@@ -13,6 +13,7 @@ export default function CategoriesPage() {
   const [editingId, setEditingId] = useState<string>('');
   const [form, setForm] = useState({ name: '' });
   const [editForm, setEditForm] = useState({ _id: '', name: '' });
+  const [error, setError] = useState('');
 
   useEffect(() => {
     fetch('/api/inventory/categories')
@@ -20,8 +21,14 @@ export default function CategoriesPage() {
       .then((data) => { setCategories(data); setLoading(false); });
   }, []);
 
+  const readError = async (response: Response, fallback: string) => {
+    const result = await response.json().catch(() => null);
+    setError(typeof result?.error === 'string' ? result.error : fallback);
+  };
+
   const addCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     const res = await fetch('/api/inventory/categories', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -32,11 +39,14 @@ export default function CategoriesPage() {
       setCategories([cat, ...categories]);
       setOpen(false);
       setForm({ name: '' });
+    } else {
+      await readError(res, 'Could not add category.');
     }
   };
 
   const updateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     const res = await fetch(`/api/inventory/categories/${editingId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -47,28 +57,37 @@ export default function CategoriesPage() {
       setCategories(categories.map((c) => (c._id === updated._id ? updated : c)));
       setEditOpen(false);
       setEditingId('');
+    } else {
+      await readError(res, 'Could not update category.');
     }
   };
 
   const deleteCategory = async (id: string) => {
     if (!confirm('Delete this category?')) return;
-    await fetch(`/api/inventory/categories/${id}`, { method: 'DELETE' });
-    setCategories(categories.filter((c) => c._id !== id));
+    setError('');
+    const res = await fetch(`/api/inventory/categories/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setCategories(categories.filter((c) => c._id !== id));
+    } else {
+      await readError(res, 'Could not delete category.');
+    }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Categories</h1>
+        <h1 className="text-2xl font-bold text-white">Categories</h1>
         <button className="btn-primary" onClick={() => setOpen(true)}>
           <Folder size={18} /> Add Category
         </button>
       </div>
 
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
       {loading ? (
-        <p className="text-gray-500">Loading...</p>
+        <p className="text-white">Loading...</p>
       ) : categories.length === 0 ? (
-        <p className="text-gray-500">No categories yet.</p>
+        <p className="text-white">No categories yet.</p>
       ) : (
         <table className="table">
           <thead>
@@ -121,7 +140,11 @@ export default function CategoriesPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">
@@ -149,7 +172,11 @@ export default function CategoriesPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setEditOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setEditOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">

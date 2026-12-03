@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import AppSettings, { POS_PAYMENT_METHODS } from '@/models/AppSettings';
+import AppSettings from '@/models/AppSettings';
 import { connectToDatabase } from '@/lib/mongoose';
 import { ApiError, withErrorHandler } from '@/lib/api-handler';
-import { getAdminUsername, isSameOriginRequest } from '@/lib/admin-auth';
+import { getAdminSettingsUsername, isSameOriginRequest } from '@/lib/admin-auth';
 import { normalizePayrollSettings, type PayrollSettings } from '@/lib/payroll-settings';
+import { recordAuditEvent } from '@/lib/audit-log';
 
 async function getSettings() {
   let settings = await AppSettings.findOne({ key: 'global' });
@@ -24,16 +25,17 @@ async function getSettings() {
 }
 
 export const GET = withErrorHandler(async (request: Request) => {
-  if (!(await getAdminUsername(request))) {
-    return NextResponse.json({ error: 'Admin login required.' }, { status: 401 });
+  if (!(await getAdminSettingsUsername(request))) {
+    return NextResponse.json({ error: 'Enter the Settings PIN to continue.' }, { status: 401 });
   }
   await connectToDatabase();
   return NextResponse.json(await getSettings());
 });
 
 export const PUT = withErrorHandler(async (request: Request) => {
-  if (!(await getAdminUsername(request))) {
-    return NextResponse.json({ error: 'Admin login required.' }, { status: 401 });
+  const username = await getAdminSettingsUsername(request);
+  if (!username) {
+    return NextResponse.json({ error: 'Enter the Settings PIN to continue.' }, { status: 401 });
   }
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
@@ -42,7 +44,6 @@ export const PUT = withErrorHandler(async (request: Request) => {
   const body = await request.json();
   const month = Number(body.fiscalYearStartMonth);
   const day = Number(body.fiscalYearStartDay);
-  const precision = Number(body.posQuantityPrecision);
   const validDate = new Date(Date.UTC(2000, month - 1, day));
   if (
     !Number.isInteger(month) ||
@@ -54,31 +55,25 @@ export const PUT = withErrorHandler(async (request: Request) => {
   ) {
     throw new ApiError('Choose a valid fiscal year start month and day.', 400);
   }
-  if (!Number.isInteger(precision) || precision < 0 || precision > 4) {
-    throw new ApiError('Quantity precision must be between 0 and 4 decimal places.', 400);
-  }
-  const taxRate = Number(body.taxRate ?? 0);
-  if (typeof body.taxEnabled !== 'boolean' || !Number.isFinite(taxRate) || taxRate < 0 || taxRate > 1) {
-    throw new ApiError('Tax rate must be between 0% and 100%.', 400);
-  }
-  if (
-    !Array.isArray(body.posPaymentMethods) ||
-    body.posPaymentMethods.length === 0 ||
-    body.posPaymentMethods.some(
-      (method: unknown) =>
-        typeof method !== 'string' ||
-        !POS_PAYMENT_METHODS.some((allowed) => allowed === method)
-    )
-  ) {
-    throw new ApiError('Choose at least one supported POS payment method.', 400);
-  }
 
   const payrollNumberFields = [
     ['payrollOvertimeMultiplier', 1, 10, 'Overtime multiplier'],
     ['payrollHoursPerDay', 0.1, 24, 'Hours per day'],
     ['payrollUnpaidBreakHours', 0, 4, 'Unpaid break duration'],
-    ['payrollSssRate', 0, 1, 'SSS percentage'],
+    ['payrollSssRate', 0, 1, 'SSS employee percentage'],
+    ['payrollSssEmployerRate', 0, 1, 'SSS employer percentage'],
+    ['payrollSssMonthlyMinimumBase', 0, 1000000000, 'SSS monthly minimum contribution base'],
+    ['payrollSssMonthlyMaximumBase', 0, 1000000000, 'SSS monthly maximum contribution base'],
+    ['payrollPhilHealthRate', 0, 1, 'PhilHealth employee percentage'],
+    ['payrollPhilHealthEmployerRate', 0, 1, 'PhilHealth employer percentage'],
+    ['payrollPhilHealthMonthlyMinimumBase', 0, 1000000000, 'PhilHealth monthly minimum contribution base'],
+    ['payrollPhilHealthMonthlyMaximumBase', 0, 1000000000, 'PhilHealth monthly maximum contribution base'],
+    ['payrollPagIbigRate', 0, 1, 'Pag-IBIG employee percentage'],
+    ['payrollPagIbigEmployerRate', 0, 1, 'Pag-IBIG employer percentage'],
+    ['payrollPagIbigMonthlyMinimumBase', 0, 1000000000, 'Pag-IBIG monthly minimum contribution base'],
+    ['payrollPagIbigMonthlyMaximumBase', 0, 1000000000, 'Pag-IBIG monthly maximum contribution base'],
     ['payrollThirteenthRate', 0, 1, '13th-month accrual percentage'],
+    ['payrollPointValue', 0, 1000000, 'Cash value per point'],
   ] as const;
   for (const [field, minimum, maximum, label] of payrollNumberFields) {
     const value = Number(body[field]);
@@ -89,11 +84,35 @@ export const PUT = withErrorHandler(async (request: Request) => {
   const payrollBooleanFields = [
     'payrollOvertimeEnabled',
     'payrollSssEnabled',
+    'payrollPhilHealthEnabled',
+    'payrollPagIbigEnabled',
     'payrollThirteenthEnabled',
   ] as const;
   for (const field of payrollBooleanFields) {
     if (typeof body[field] !== 'boolean') {
       throw new ApiError(`Choose whether ${field.replace('payroll', '').replace('Enabled', '').toLowerCase()} is enabled.`, 400);
+    }
+  }
+
+  const contributionBasisFields = [
+    'payrollSssBasis',
+    'payrollPhilHealthBasis',
+    'payrollPagIbigBasis',
+  ] as const;
+  for (const field of contributionBasisFields) {
+    if (body[field] !== 'grossPay' && body[field] !== 'basicPay') {
+      throw new ApiError('Choose gross pay or basic pay as each contribution basis.', 400);
+    }
+  }
+  for (const [minimumField, maximumField, label] of [
+    ['payrollSssMonthlyMinimumBase', 'payrollSssMonthlyMaximumBase', 'SSS'],
+    ['payrollPhilHealthMonthlyMinimumBase', 'payrollPhilHealthMonthlyMaximumBase', 'PhilHealth'],
+    ['payrollPagIbigMonthlyMinimumBase', 'payrollPagIbigMonthlyMaximumBase', 'Pag-IBIG'],
+  ] as const) {
+    const minimum = Number(body[minimumField]);
+    const maximum = Number(body[maximumField]);
+    if (maximum > 0 && minimum > maximum) {
+      throw new ApiError(`${label} monthly minimum base cannot exceed its maximum base.`, 400);
     }
   }
 
@@ -115,18 +134,30 @@ export const PUT = withErrorHandler(async (request: Request) => {
   settings.businessEmail = body.businessEmail.trim();
   settings.fiscalYearStartMonth = month;
   settings.fiscalYearStartDay = day;
-  settings.posPaymentMethods = body.posPaymentMethods;
-  settings.posQuantityPrecision = precision;
-  settings.taxEnabled = body.taxEnabled;
-  settings.taxRate = taxRate;
   settings.payrollOvertimeEnabled = body.payrollOvertimeEnabled;
   settings.payrollOvertimeMultiplier = Number(body.payrollOvertimeMultiplier);
   settings.payrollHoursPerDay = Number(body.payrollHoursPerDay);
   settings.payrollUnpaidBreakHours = Number(body.payrollUnpaidBreakHours);
   settings.payrollSssEnabled = body.payrollSssEnabled;
   settings.payrollSssRate = Number(body.payrollSssRate);
+  for (const [field] of payrollNumberFields) {
+    if (field !== 'payrollSssRate' && field !== 'payrollOvertimeMultiplier' &&
+      field !== 'payrollHoursPerDay' && field !== 'payrollUnpaidBreakHours' &&
+      field !== 'payrollThirteenthRate') {
+      settings.set(field, Number(body[field]));
+    }
+  }
+  for (const field of payrollBooleanFields) {
+    if (field !== 'payrollSssEnabled') settings.set(field, body[field]);
+  }
+  for (const field of contributionBasisFields) settings.set(field, body[field]);
   settings.payrollThirteenthEnabled = body.payrollThirteenthEnabled;
   settings.payrollThirteenthRate = Number(body.payrollThirteenthRate);
   await settings.save();
+  await recordAuditEvent(
+    { accountId: '', username, role: 'systemAdmin' },
+    'UPDATE',
+    'business and payroll settings'
+  );
   return NextResponse.json(settings);
 });

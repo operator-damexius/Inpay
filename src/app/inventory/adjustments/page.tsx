@@ -70,7 +70,7 @@ export default function AdjustmentsPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Stock Adjustments</h1>
+        <h1 className="text-2xl font-bold text-white">Stock Adjustments</h1>
         <button className="btn-primary" onClick={() => setOpen(true)}>
           <Scale size={18} /> New Adjustment
         </button>
@@ -94,9 +94,9 @@ export default function AdjustmentsPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} className="text-gray-500 text-center py-8">Loading...</td></tr>
+              <tr><td colSpan={8} className="text-gray-600 text-center py-8">Loading...</td></tr>
             ) : adjustments.length === 0 ? (
-              <tr><td colSpan={8} className="text-gray-500 text-center py-8">No adjustments yet.</td></tr>
+              <tr><td colSpan={8} className="text-gray-600 text-center py-8">No adjustments yet.</td></tr>
             ) : (
               adjustments.map((a) => (
                 <tr key={a._id}>
@@ -207,7 +207,11 @@ export default function AdjustmentsPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">

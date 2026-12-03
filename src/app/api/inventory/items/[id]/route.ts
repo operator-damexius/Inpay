@@ -13,29 +13,48 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
   }
   await connectToDatabase();
   const body = await req.json();
+  if (body.barcode !== undefined && typeof body.barcode !== 'string') {
+    throw new ApiError('Barcode must be text.', 400);
+  }
+  const barcode = typeof body.barcode === 'string' ? body.barcode.trim().toUpperCase() : '';
   const price = Number(body.price || 0);
   const sellingPrice = Number(body.sellingPrice || 0);
+  const reorderLevel = Number(body.reorderLevel || 0);
   if (!Number.isFinite(price) || price < 0 || !Number.isFinite(sellingPrice) || sellingPrice < 0) {
     throw new ApiError('Inventory and selling prices must be valid non-negative amounts.', 400);
+  }
+  if (!Number.isInteger(reorderLevel) || reorderLevel < 0) {
+    throw new ApiError('Reorder level must be a non-negative whole number.', 400);
+  }
+  if (barcode.length > 128) {
+    throw new ApiError('Barcode must be 128 characters or fewer.', 400);
+  }
+  if (barcode && await Item.exists({
+    _id: { $ne: id },
+    $or: [{ sku: barcode }, { barcode }],
+  })) {
+    throw new ApiError('That barcode is already assigned to another item or SKU.', 409);
   }
   if (!mongoose.isValidObjectId(body.unit) || !(await Unit.exists({ _id: body.unit }))) {
     throw new ApiError('Choose a valid unit of measure for the item.', 400);
   }
+  const update = {
+    sku: body.sku,
+    ...(barcode ? { barcode } : {}),
+    name: body.name,
+    category: body.category || null,
+    unit: body.unit || null,
+    location: body.location || null,
+    price,
+    sellingPrice,
+    reorderLevel,
+    icon: body.icon || null,
+    notes: body.notes || null,
+    isActive: body.isActive !== false,
+  };
   const item = await Item.findByIdAndUpdate(
     id,
-    {
-      sku: body.sku,
-      name: body.name,
-      category: body.category || null,
-      unit: body.unit || null,
-      location: body.location || null,
-      price,
-      sellingPrice,
-      reorderLevel: parseInt(body.reorderLevel || 0),
-      icon: body.icon || null,
-      notes: body.notes || null,
-      isActive: body.isActive !== false,
-    },
+    barcode ? update : { $set: update, $unset: { barcode: 1 } },
     { new: true }
   );
   if (!item) {

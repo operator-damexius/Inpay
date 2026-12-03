@@ -1,34 +1,27 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Edit3, KeyRound } from 'lucide-react';
+import { FileDown, Plus, Trash2, Edit3, KeyRound } from 'lucide-react';
+import { downloadDataSheetPdf } from '@/lib/datasheet-pdf';
+import { employeeDataSheetSchema, type EmployeeDataSheetRow } from '@/lib/data-sheet-types';
 
-type Employee = {
-  _id: string;
-  employeeNo: string;
-  firstname: string;
-  lastname: string;
-  shift: string;
-  ratePerDay: number;
-  dateHired?: string | null;
-  isActive: boolean;
-  hasPosPin?: boolean;
-};
+type Employee = EmployeeDataSheetRow;
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
-  const [cashierEmployee, setCashierEmployee] = useState<Employee | null>(null);
-  const [cashierPin, setCashierPin] = useState('');
-  const [savingPin, setSavingPin] = useState(false);
+  const [attendanceEmployee, setAttendanceEmployee] = useState<Employee | null>(null);
+  const [attendancePin, setAttendancePin] = useState('');
+  const [savingAttendancePin, setSavingAttendancePin] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
     employeeNo: '',
     firstname: '',
     lastname: '',
     shift: '1st',
+    payMethod: 'time' as 'time' | 'points',
     ratePerDay: '',
     dateHired: '',
     isActive: true,
@@ -37,8 +30,30 @@ export default function EmployeesPage() {
   useEffect(() => {
     fetch('/api/payroll/employees')
       .then((r) => r.json())
-      .then((data) => { setEmployees(data); setLoading(false); });
+      .then((data: unknown) => { setEmployees(employeeDataSheetSchema.array().parse(data)); setLoading(false); })
+      .catch((loadError) => {
+        setError(loadError instanceof Error ? loadError.message : 'Could not load employees.');
+        setLoading(false);
+      });
   }, []);
+
+  const downloadEmployees = () => {
+    downloadDataSheetPdf<Employee>({
+      title: 'Employee data sheet',
+      subtitle: `${employees.length} employee records`,
+      filename: 'inpay-employees.pdf',
+      columns: [
+        { header: 'Employee No.', value: (employee) => employee.employeeNo },
+        { header: 'Name', value: (employee) => `${employee.firstname} ${employee.lastname}` },
+        { header: 'Shift', value: (employee) => employee.shift },
+        { header: 'Pay method', value: (employee) => employee.payMethod === 'points' ? 'Output points' : 'Time-based' },
+        { header: 'Rate / day', value: (employee) => employee.payMethod === 'points' ? '—' : `PHP ${employee.ratePerDay.toFixed(2)}` },
+        { header: 'Date hired', value: (employee) => employee.dateHired ? new Date(employee.dateHired).toLocaleDateString('en-PH') : '—' },
+        { header: 'Active', value: (employee) => employee.isActive ? 'Yes' : 'No' },
+      ],
+      rows: employees,
+    });
+  };
 
   const saveEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +63,7 @@ export default function EmployeesPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form,
-        ratePerDay: parseFloat(form.ratePerDay),
+        ratePerDay: form.payMethod === 'time' ? parseFloat(form.ratePerDay) : 0,
         dateHired: form.dateHired || null,
       }),
     });
@@ -58,11 +73,13 @@ export default function EmployeesPage() {
       return;
     }
     setEmployees((current) => editingId
-      ? current.map((employee) => employee._id === result._id ? result : employee)
-      : [result, ...current]);
+      ? current.map((employee) => employee._id === result._id
+        ? { ...result, hasAttendancePin: employee.hasAttendancePin }
+        : employee)
+      : [{ ...result, hasAttendancePin: false }, ...current]);
     setOpen(false);
     setEditingId('');
-    setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', ratePerDay: '', dateHired: '', isActive: true });
+    setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', payMethod: 'time', ratePerDay: '', dateHired: '', isActive: true });
   };
 
   const deleteEmployee = async (id: string) => {
@@ -76,74 +93,91 @@ export default function EmployeesPage() {
     setEmployees(employees.filter((e) => e._id !== id));
   };
 
-  const saveCashierPin = async (event: React.FormEvent) => {
+  const saveAttendancePin = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!cashierEmployee) return;
+    if (!attendanceEmployee) return;
     setError('');
-    setSavingPin(true);
+    setSavingAttendancePin(true);
     try {
-      const response = await fetch(`/api/admin/pos/cashiers/${cashierEmployee._id}/pin`, {
+      const response = await fetch(`/api/admin/attendance/employees/${attendanceEmployee._id}/pin`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: cashierPin }),
+        body: JSON.stringify({ pin: attendancePin }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(result?.error || 'Could not save cashier PIN.');
+        setError(result?.error || 'Could not save attendance PIN.');
         return;
       }
       setEmployees((current) => current.map((employee) =>
-        employee._id === cashierEmployee._id ? { ...employee, hasPosPin: true } : employee
+        employee._id === attendanceEmployee._id
+          ? { ...employee, hasAttendancePin: true }
+          : employee
       ));
-      setCashierEmployee(null);
-      setCashierPin('');
+      setAttendanceEmployee(null);
+      setAttendancePin('');
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save cashier PIN.');
+      setError(saveError instanceof Error ? saveError.message : 'Could not save attendance PIN.');
     } finally {
-      setSavingPin(false);
+      setSavingAttendancePin(false);
     }
   };
 
-  const removeCashierPin = async (employee: Employee) => {
-    if (!confirm(`Remove POS cashier access for ${employee.firstname} ${employee.lastname}?`)) return;
+  const removeAttendancePin = async (employee: Employee) => {
+    if (!confirm(`Remove the attendance PIN for ${employee.firstname} ${employee.lastname}?`)) return;
+    setError('');
     try {
-      const response = await fetch(`/api/admin/pos/cashiers/${employee._id}/pin`, { method: 'DELETE' });
+      const response = await fetch(`/api/admin/attendance/employees/${employee._id}/pin`, {
+        method: 'DELETE',
+      });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(result?.error || 'Could not remove cashier PIN.');
+        setError(result?.error || 'Could not remove attendance PIN.');
         return;
       }
       setEmployees((current) => current.map((currentEmployee) =>
-        currentEmployee._id === employee._id ? { ...currentEmployee, hasPosPin: false } : currentEmployee
+        currentEmployee._id === employee._id
+          ? { ...currentEmployee, hasAttendancePin: false }
+          : currentEmployee
       ));
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : 'Could not remove cashier PIN.');
+      setError(removeError instanceof Error ? removeError.message : 'Could not remove attendance PIN.');
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Employees</h1>
-        <button
-          className="btn-primary"
-          onClick={() => {
-            setEditingId('');
-            setError('');
-            setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', ratePerDay: '', dateHired: '', isActive: true });
-            setOpen(true);
-          }}
-        >
-          <Plus size={18} /> Add Employee
-        </button>
+        <h1 className="text-2xl font-bold text-white">Employees</h1>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+            onClick={downloadEmployees}
+            disabled={!employees.length}
+          >
+            <FileDown size={17} /> Download PDF
+          </button>
+          <button
+            className="btn-primary"
+            onClick={() => {
+              setEditingId('');
+              setError('');
+              setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', payMethod: 'time', ratePerDay: '', dateHired: '', isActive: true });
+              setOpen(true);
+            }}
+          >
+            <Plus size={18} /> Add Employee
+          </button>
+        </div>
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       {loading ? (
-        <p className="text-gray-500">Loading...</p>
+        <p className="text-white">Loading...</p>
       ) : employees.length === 0 ? (
-        <p className="text-gray-500">No employees yet.</p>
+        <p className="text-white">No employees yet.</p>
       ) : (
         <table className="table">
           <thead>
@@ -151,6 +185,7 @@ export default function EmployeesPage() {
               <th>Employee No.</th>
               <th>Name</th>
               <th>Shift</th>
+              <th>Pay method</th>
               <th className="text-right">Rate/Day</th>
               <th>Active</th>
               <th className="text-right">Actions</th>
@@ -162,7 +197,8 @@ export default function EmployeesPage() {
                 <td>{e.employeeNo}</td>
                 <td>{e.firstname} {e.lastname}</td>
                 <td>{e.shift}</td>
-                <td className="text-right">₱{e.ratePerDay.toFixed(2)}</td>
+                <td>{e.payMethod === 'points' ? 'Output points' : 'Time-based'}</td>
+                <td className="text-right">{e.payMethod === 'points' ? '—' : `₱${e.ratePerDay.toFixed(2)}`}</td>
                 <td>
                   <span className={`badge ${e.isActive ? 'badge-ok' : 'badge-bad'}`}>
                     {e.isActive ? 'Yes' : 'No'}
@@ -181,6 +217,7 @@ export default function EmployeesPage() {
                         firstname: e.firstname,
                         lastname: e.lastname,
                         shift: e.shift,
+                        payMethod: e.payMethod ?? 'time',
                         ratePerDay: String(e.ratePerDay),
                         dateHired: e.dateHired ? e.dateHired.slice(0, 10) : '',
                         isActive: e.isActive,
@@ -191,13 +228,13 @@ export default function EmployeesPage() {
                     <Edit3 size={16} />
                   </button>{' '}
                   <button
-                    className={e.hasPosPin ? 'text-green-700 hover:text-green-800' : 'text-Inpay-600 hover:text-Inpay-700'}
-                    title={e.hasPosPin ? 'Change POS PIN' : 'Set POS PIN'}
-                    aria-label={`${e.hasPosPin ? 'Change' : 'Set'} POS PIN for ${e.firstname} ${e.lastname}`}
+                    className={e.hasAttendancePin ? 'text-green-700 hover:text-green-800' : 'text-Inpay-600 hover:text-Inpay-700'}
+                    title={e.hasAttendancePin ? 'Change attendance PIN' : 'Set attendance PIN'}
+                    aria-label={`${e.hasAttendancePin ? 'Change' : 'Set'} attendance PIN for ${e.firstname} ${e.lastname}`}
                     onClick={() => {
                       setError('');
-                      setCashierPin('');
-                      setCashierEmployee(e);
+                      setAttendancePin('');
+                      setAttendanceEmployee(e);
                     }}
                   >
                     <KeyRound size={16} />
@@ -271,18 +308,37 @@ export default function EmployeesPage() {
               </select>
             </div>
             <div>
-              <label className="label">Rate per Day</label>
-              <input
+              <label className="label" htmlFor="employee-pay-method">Pay method</label>
+              <select
+                id="employee-pay-method"
                 className="input"
-                type="number"
-                min="0.01"
-                step="0.01"
-                name="ratePerDay"
-                value={form.ratePerDay}
-                onChange={(e) => setForm({ ...form, ratePerDay: e.target.value })}
-                required
-              />
+                value={form.payMethod}
+                onChange={(event) => setForm({ ...form, payMethod: event.target.value as 'time' | 'points' })}
+              >
+                <option value="time">Time-based (attendance)</option>
+                <option value="points">Output points (no clock-in required)</option>
+              </select>
             </div>
+            {form.payMethod === 'time' ? (
+              <div>
+                <label className="label" htmlFor="employee-rate-per-day">Rate per day</label>
+                <input
+                  id="employee-rate-per-day"
+                  className="input"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  name="ratePerDay"
+                  value={form.ratePerDay}
+                  onChange={(e) => setForm({ ...form, ratePerDay: e.target.value })}
+                  required
+                />
+              </div>
+            ) : (
+              <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                Pay is based on approved task points. Set the cash value per point in Settings.
+              </p>
+            )}
             <div>
               <label className="label">Date Hired</label>
               <input
@@ -303,7 +359,7 @@ export default function EmployeesPage() {
             <div className="flex justify-end gap-2 pt-4">
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
                 onClick={() => setOpen(false)}
               >
                 Cancel
@@ -316,50 +372,54 @@ export default function EmployeesPage() {
         </div>
       </div>
 
-      {cashierEmployee && (
+      {attendanceEmployee && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="fixed inset-0 bg-black bg-opacity-50" onClick={() => setCashierEmployee(null)} />
+          <div className="fixed inset-0 bg-black bg-opacity-50" onClick={() => setAttendanceEmployee(null)} />
           <div className="relative w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
-            <h2 className="mb-2 text-lg font-bold">POS Cashier PIN</h2>
-            <p className="mb-4 text-sm text-gray-600">
-              {cashierEmployee.firstname} {cashierEmployee.lastname} ({cashierEmployee.employeeNo})
+            <h2 className="mb-2 text-lg font-bold">Attendance PIN</h2>
+            <p className="mb-4 text-sm text-gray-700">
+              {attendanceEmployee.firstname} {attendanceEmployee.lastname} ({attendanceEmployee.employeeNo})
             </p>
-            <form onSubmit={saveCashierPin} className="space-y-3">
+            <form onSubmit={saveAttendancePin} className="space-y-3">
               {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
               <div>
-                <label className="label" htmlFor="cashier-pin">6-digit PIN</label>
+                <label className="label" htmlFor="attendance-pin">4-digit PIN</label>
                 <input
-                  id="cashier-pin"
+                  id="attendance-pin"
                   className="input"
                   type="password"
                   inputMode="numeric"
                   autoComplete="new-password"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  value={cashierPin}
-                  onChange={(event) => setCashierPin(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                  pattern="[0-9]{4}"
+                  maxLength={4}
+                  value={attendancePin}
+                  onChange={(event) => setAttendancePin(event.target.value.replace(/\D/g, '').slice(0, 4))}
                   required
                 />
               </div>
               <div className="flex justify-between gap-2 pt-2">
-                {cashierEmployee.hasPosPin ? (
+                {attendanceEmployee.hasAttendancePin ? (
                   <button
                     type="button"
-                    className="btn-ghost text-red-700"
+                    className="btn-ghost border-gray-300 bg-white text-red-700 hover:bg-gray-100 focus:ring-gray-400"
                     onClick={() => {
-                      void removeCashierPin(cashierEmployee);
-                      setCashierEmployee(null);
+                      void removeAttendancePin(attendanceEmployee);
+                      setAttendanceEmployee(null);
                     }}
                   >
                     Remove PIN
                   </button>
                 ) : <span />}
                 <div className="flex gap-2">
-                  <button type="button" className="btn-ghost" onClick={() => setCashierEmployee(null)}>
+                  <button
+                    type="button"
+                    className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                    onClick={() => setAttendanceEmployee(null)}
+                  >
                     Cancel
                   </button>
-                  <button type="submit" className="btn-primary" disabled={savingPin || cashierPin.length !== 6}>
-                    {savingPin ? 'Saving...' : 'Save PIN'}
+                  <button type="submit" className="btn-primary" disabled={savingAttendancePin || attendancePin.length !== 4}>
+                    {savingAttendancePin ? 'Saving...' : 'Save PIN'}
                   </button>
                 </div>
               </div>

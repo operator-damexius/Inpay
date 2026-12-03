@@ -3,8 +3,15 @@
 import { useEffect, useState } from 'react';
 import { Play, RefreshCw } from 'lucide-react';
 
-type Run = { _id: string; periodStart: string; periodEnd: string; status: string; datePaid?: string };
-type PaymentAccount = { code: string; name: string };
+type Run = {
+  _id: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  datePaid?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+};
 
 export default function PayrollPage() {
   const [runs, setRuns] = useState<Run[]>([]);
@@ -13,28 +20,18 @@ export default function PayrollPage() {
   const [end, setEnd] = useState('');
   const [error, setError] = useState('');
   const [markingPaidId, setMarkingPaidId] = useState('');
+  const [approvingId, setApprovingId] = useState('');
   const [creating, setCreating] = useState(false);
   const [computingId, setComputingId] = useState('');
-  const [paymentAccounts, setPaymentAccounts] = useState<PaymentAccount[]>([]);
-  const [paymentAccountCode, setPaymentAccountCode] = useState('BANK');
 
   useEffect(() => {
-    Promise.all([
-      fetch('/api/payroll/payroll-runs').then((r) => r.json()),
-      fetch('/api/ledger/accounts').then(async (r) => {
-        const data = await r.json();
-        if (!r.ok) throw new Error(data?.error || 'Could not load payout accounts.');
-        return data as Array<PaymentAccount & { type: string; isActive: boolean }>;
-      }),
-    ])
-      .then(([runData, accountData]) => {
-        setRuns(runData);
-        const assets = accountData.filter((account) => account.type === 'asset' && account.isActive);
-        setPaymentAccounts(assets);
-        if (!assets.some((account) => account.code === 'BANK') && assets[0]) {
-          setPaymentAccountCode(assets[0].code);
-        }
+    fetch('/api/payroll/payroll-runs')
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error || 'Could not load payroll runs.');
+        return data;
       })
+      .then(setRuns)
       .catch((loadError) => setError(loadError instanceof Error ? loadError.message : 'Could not load payroll data.'))
       .finally(() => setLoading(false));
   }, []);
@@ -87,8 +84,6 @@ export default function PayrollPage() {
     try {
       const response = await fetch(`/api/payroll/payroll-runs/${id}/mark-paid`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentAccountCode }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
@@ -102,10 +97,26 @@ export default function PayrollPage() {
     }
   };
 
+  const approve = async (id: string) => {
+    if (!confirm('Approve and lock this payroll run? Review the payslips first.')) return;
+    setError('');
+    setApprovingId(id);
+    try {
+      const response = await fetch(`/api/payroll/payroll-runs/${id}/approve`, { method: 'POST' });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'Could not approve payroll run.');
+      setRuns((current) => current.map((run) => run._id === id ? result : run));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not approve payroll run.');
+    } finally {
+      setApprovingId('');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Payroll Runs</h1>
+        <h1 className="text-2xl font-bold text-white">Payroll Runs</h1>
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -129,21 +140,6 @@ export default function PayrollPage() {
         </form>
       </div>
 
-      <div className="max-w-sm">
-        <label className="label" htmlFor="payroll-payout-account">Payroll payout account</label>
-        <select
-          id="payroll-payout-account"
-          className="input"
-          value={paymentAccountCode}
-          onChange={(event) => setPaymentAccountCode(event.target.value)}
-          disabled={!paymentAccounts.length}
-        >
-          {paymentAccounts.map((account) => (
-            <option key={account.code} value={account.code}>{account.name}</option>
-          ))}
-        </select>
-      </div>
-
       <div className="bg-white rounded-lg shadow border border-gray-200">
         <h2 className="text-lg font-semibold p-4 border-b border-gray-200">Runs</h2>
         <div className="overflow-x-auto">
@@ -157,9 +153,9 @@ export default function PayrollPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={3} className="text-gray-500 text-center py-8">Loading...</td></tr>
+                <tr><td colSpan={3} className="text-gray-600 text-center py-8">Loading...</td></tr>
               ) : runs.length === 0 ? (
-                <tr><td colSpan={3} className="text-gray-500 text-center py-8">No runs yet.</td></tr>
+                <tr><td colSpan={3} className="text-gray-600 text-center py-8">No runs yet.</td></tr>
               ) : (
                 runs.map((r) => (
                   <tr key={r._id}>
@@ -169,10 +165,10 @@ export default function PayrollPage() {
                     </td>
                     <td>
                       <span className={`badge ${
-                        r.status === 'Paid' ? 'badge-ok' : r.status === 'Closed' ? 'badge-warn' : 'badge-bad'
-                      }`}>{r.status}</span>
+                        r.status === 'Paid' ? 'badge-ok' : r.status === 'Closed' || r.status === 'Review' ? 'badge-warn' : 'badge-bad'
+                      }`}>{r.status === 'Review' ? 'Needs review' : r.status === 'Closed' ? 'Approved and locked' : r.status}</span>
                       {r.status === 'Paid' && r.datePaid && (
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs text-gray-600">
                           {new Date(r.datePaid).toLocaleDateString()}
                         </p>
                       )}
@@ -180,7 +176,7 @@ export default function PayrollPage() {
                     <td className="text-right">
                       {r.status === 'Open' && (
                         <button
-                          className="btn-ghost text-xs"
+                          className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
                           onClick={() => compute(r._id)}
                           disabled={computingId === r._id}
                         >
@@ -189,15 +185,35 @@ export default function PayrollPage() {
                       )}
                       {r.status === 'Closed' && (
                         <button
-                          className="btn-ghost text-xs"
+                          className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
                           onClick={() => markPaid(r._id)}
                           disabled={markingPaidId === r._id}
                         >
                           <RefreshCw size={14} /> Mark Paid
                         </button>
                       )}
+                      {r.status === 'Review' && (
+                        <>
+                          <a
+                            href={`/payroll/reports?run=${r._id}`}
+                            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                          >
+                            Review payslips
+                          </a>
+                          <button
+                            className="btn-primary text-xs"
+                            onClick={() => approve(r._id)}
+                            disabled={approvingId === r._id}
+                          >
+                            {approvingId === r._id ? 'Approving…' : 'Approve & lock'}
+                          </button>
+                        </>
+                      )}
                       {r.status !== 'Open' && (
-                        <a href={`/payroll/reports?run=${r._id}`} className="btn-ghost text-xs">
+                        <a
+                          href={`/payroll/reports?run=${r._id}`}
+                          className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                        >
                           Payslips
                         </a>
                       )}

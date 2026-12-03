@@ -1,4 +1,4 @@
-export type InventoryActivityKind = 'adjustment' | 'purchase' | 'transfer' | 'sale';
+export type InventoryActivityKind = 'adjustment' | 'purchase' | 'transfer';
 
 export type RecentInventoryActivity = {
   id: string;

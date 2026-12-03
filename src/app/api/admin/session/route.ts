@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import SystemAccount from '@/models/SystemAccount';
 import { connectToDatabase } from '@/lib/mongoose';
 import {
-  getAdminUsername,
+  getAuthenticatedUser,
   isAdminAuthConfigured,
   isAdminBootstrapConfigured,
 } from '@/lib/admin-auth';
+import StaffAccount from '@/models/StaffAccount';
 
 export async function GET(request: Request) {
   if (!isAdminAuthConfigured()) {
@@ -27,13 +28,17 @@ export async function GET(request: Request) {
       error: 'Cannot reach MongoDB. Configure MONGODB_URI and verify the database is available.',
     }, { status: 503 });
   }
-  const accountExists = await SystemAccount.exists({ key: 'admin' });
-  const configured = Boolean(accountExists) || isAdminBootstrapConfigured();
-  const username = configured ? await getAdminUsername(request) : null;
+  const [accountExists, staffExists] = await Promise.all([
+    SystemAccount.exists({ key: 'admin' }),
+    StaffAccount.exists({ isActive: true }),
+  ]);
+  const configured = Boolean(accountExists || staffExists) || isAdminBootstrapConfigured();
+  const user = configured ? await getAuthenticatedUser(request) : null;
   return NextResponse.json({
     configured,
     databaseReady: true,
-    authenticated: Boolean(username),
-    username,
+    authenticated: Boolean(user),
+    username: user?.username ?? null,
+    role: user?.role ?? null,
   });
 }

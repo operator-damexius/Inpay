@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import { ResponsiveContainer, Treemap } from 'recharts';
 
@@ -37,7 +37,7 @@ type DashboardTransfer = {
 
 type DashboardActivity = {
   id: string;
-  kind: 'adjustment' | 'purchase' | 'transfer' | 'sale';
+  kind: 'adjustment' | 'purchase' | 'transfer';
   title: string;
   description: string;
   quantityLabel: string;
@@ -47,6 +47,7 @@ type DashboardActivity = {
 type InventorySummary = {
   totalItems: number;
   lowStock: number;
+  lowStockItems: Array<{ _id: string; sku: string; name: string; stockOnHand: number; reorderLevel: number }>;
   totalStockValue: number;
   pendingTransfers: number;
   recentActivity: DashboardActivity[];
@@ -57,7 +58,6 @@ const ACTIVITY_LABELS: Record<DashboardActivity['kind'], string> = {
   adjustment: 'Adjustment',
   purchase: 'Purchase',
   transfer: 'Transfer',
-  sale: 'POS Sale',
 };
 
 const formatCurrency = (value: number) =>
@@ -135,6 +135,32 @@ function LocationStockTreemap({
   );
 }
 
+function LocationStockTable({ locations }: { locations: LocationStock[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-full text-sm text-mist">
+        <caption className="sr-only">Stock value and item types by location</caption>
+        <thead>
+          <tr className="border-b border-white/10 text-left text-xs uppercase text-mist">
+            <th className="py-2 pr-4">Location</th>
+            <th className="px-4 py-2 text-right">Item types</th>
+            <th className="py-2 pl-4 text-right">Stock value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {locations.map((location) => (
+            <tr key={location.id} className="border-b border-white/10 last:border-b-0">
+              <td className="py-2 pr-4">{location.name}</td>
+              <td className="px-4 py-2 text-right">{location.itemCount}</td>
+              <td className="whitespace-nowrap py-2 pl-4 text-right">{formatCurrency(location.stockValue)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 async function fetchArray<T>(url: string): Promise<T[]> {
   const response = await fetch(url);
   const data: unknown = await response.json();
@@ -160,6 +186,46 @@ export default function InventoryDashboard() {
   const [locationLoading, setLocationLoading] = useState(true);
   const [locationError, setLocationError] = useState('');
   const [locationExpanded, setLocationExpanded] = useState(false);
+  const locationDialogRef = useRef<HTMLDivElement>(null);
+  const locationExpandButtonRef = useRef<HTMLButtonElement>(null);
+  const locationCloseButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!locationExpanded) return;
+
+    const dialog = locationDialogRef.current;
+    const expandButton = locationExpandButtonRef.current;
+    const focusableElements = dialog?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    locationCloseButtonRef.current?.focus();
+
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setLocationExpanded(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !focusableElements?.length) return;
+
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement;
+      if (event.shiftKey && (activeElement === first || !dialog?.contains(activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || !dialog?.contains(activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleDialogKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown);
+      expandButton?.focus();
+    };
+  }, [locationExpanded]);
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -180,6 +246,13 @@ export default function InventoryDashboard() {
         setSummary({
           totalItems: items.length,
           lowStock: items.filter((item) => item.reorderLevel > 0 && item.stockOnHand <= item.reorderLevel).length,
+          lowStockItems: items
+            .filter((item) => item.reorderLevel > 0 && item.stockOnHand <= item.reorderLevel)
+            .sort((a, b) => a.stockOnHand - b.stockOnHand)
+            .slice(0, 5)
+            .map(({ _id, sku, name, stockOnHand, reorderLevel }) => ({
+              _id, sku, name, stockOnHand, reorderLevel,
+            })),
           totalStockValue: items.reduce((total, item) => total + item.price * item.stockOnHand, 0),
           pendingTransfers: transfers.filter((transfer) => transfer.status === 'Pending').length,
           recentActivity: activity,
@@ -267,65 +340,127 @@ export default function InventoryDashboard() {
 
   const metric = (value: string | number) =>
     loading ? 'Loading...' : loadError || !summary ? '—' : value;
+  const lowStockTone = loading || loadError || !summary
+    ? 'text-chalk'
+    : summary.lowStock > 0 ? 'text-red-400' : 'text-mint';
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Inventory Dashboard</h1>
-        <p className="text-gray-600">Manage items, stock, transfers, and purchasing.</p>
+      <div className="space-y-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-chalk">Inventory Dashboard</h1>
+          <p className="text-mist">Manage items, stock, transfers, and purchasing.</p>
+        </div>
+        <nav aria-label="Primary inventory actions" className="flex flex-wrap gap-2">
+          <Link href="/inventory/items" className="btn-primary">+ Add item</Link>
+          <Link href="/inventory/adjustments" className="btn-ghost">Adjust stock</Link>
+          <Link href="/inventory/stocktakes" className="btn-ghost">Start a cycle count</Link>
+        </nav>
       </div>
 
-      {loadError && <p className="text-red-600" role="alert">Could not load dashboard data: {loadError}</p>}
+      {loadError && <p className="text-red-400" role="alert">Could not load dashboard data: {loadError}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Items</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{metric(summary?.totalItems ?? 0)}</p>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Item types</p>
+          <p className="text-2xl font-bold text-chalk mt-1">{metric(summary?.totalItems ?? 0)}</p>
         </div>
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Low Stock Alerts</p>
-          <p className="text-2xl font-bold text-red-600 mt-1">{metric(summary?.lowStock ?? 0)}</p>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Items at reorder level</p>
+          <p className={`mt-1 text-2xl font-bold ${lowStockTone}`}>{metric(summary?.lowStock ?? 0)}</p>
         </div>
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Stock Value</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">
-            {loading ? 'Loading...' : loadError || !summary ? '—' : `₱${summary.totalStockValue.toFixed(2)}`}
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Total Stock Value</p>
+          <p className="text-2xl font-bold text-chalk mt-1">
+            {loading ? 'Loading...' : loadError || !summary ? '—' : formatCurrency(summary.totalStockValue)}
           </p>
         </div>
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pending Transfers</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{metric(summary?.pendingTransfers ?? 0)}</p>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Pending Transfers</p>
+          <p className="text-2xl font-bold text-chalk mt-1">{metric(summary?.pendingTransfers ?? 0)}</p>
         </div>
       </div>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-6 shadow">
+      {!loading && summary && summary.lowStockItems.length > 0 && (
+        <section
+          className="rounded-xl border border-amber-300/30 bg-amber-400/10 p-5"
+          aria-labelledby="low-stock-alert-title"
+        >
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div>
+              <h2 id="low-stock-alert-title" className="font-semibold text-amber-100">
+                {summary.lowStock} {summary.lowStock === 1 ? 'item is' : 'items are'} at or below reorder level
+              </h2>
+              <p className="mt-1 text-sm text-amber-100/75">
+                Review the balances, reorder, or start a cycle count to confirm what is on hand.
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Link href="/inventory/stock" className="btn-ghost px-3 py-2 text-sm">
+                Review stock
+              </Link>
+              <Link href="/inventory/stocktakes" className="btn-primary px-3 py-2 text-sm">
+                Start a count
+              </Link>
+            </div>
+          </div>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {summary.lowStockItems.map((item) => (
+              <li key={item._id} className="flex min-w-0 items-center justify-between gap-3 border-t border-amber-200/15 pt-2 text-sm">
+                <span className="truncate text-amber-50">{item.sku} · {item.name}</span>
+                <span className="shrink-0 text-amber-100/75">
+                  {item.stockOnHand} on hand / {item.reorderLevel} reorder
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
         <div className="mb-3 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Stock Value by Location</h2>
-            <p className="text-sm text-gray-500">Tile size represents the value of stock at each location.</p>
+            <h2 className="text-lg font-semibold text-chalk">Stock Value by Location</h2>
+            <p className="text-sm text-mist">
+              {locationStock.length > 1
+                ? 'Tile size represents stock value. A table below lists exact totals.'
+                : locationStock.length === 1
+                  ? 'One location currently has positive stock value.'
+                  : 'Compare the value of stock held at each location.'}
+            </p>
           </div>
-          <button
-            type="button"
-            className="btn-ghost px-3 py-2"
-            onClick={() => setLocationExpanded(true)}
-            disabled={locationLoading || Boolean(locationError) || locationStock.length === 0}
-            aria-label="Enlarge stock value by location"
-            title="Enlarge chart"
-          >
-            <Maximize2 size={16} />
-            <span className="sr-only">Enlarge chart</span>
-          </button>
+          {locationStock.length > 1 && (
+            <button
+              ref={locationExpandButtonRef}
+              type="button"
+              className="btn-ghost px-3 py-2"
+              onClick={() => setLocationExpanded(true)}
+              disabled={locationLoading || Boolean(locationError)}
+              aria-label="Enlarge stock value by location"
+              title="Enlarge chart"
+            >
+              <Maximize2 size={16} />
+              <span className="sr-only">Enlarge chart</span>
+            </button>
+          )}
         </div>
         {locationLoading ? (
-          <p className="py-8 text-center text-sm text-gray-500">Loading location stock...</p>
+          <p className="py-8 text-center text-sm text-mist">Loading location stock...</p>
         ) : locationError ? (
-          <p className="py-8 text-center text-sm text-red-600" role="alert">{locationError}</p>
+          <p className="py-8 text-center text-sm text-red-400" role="alert">{locationError}</p>
         ) : locationStock.length === 0 ? (
-          <p className="py-8 text-center text-sm text-gray-500">
+          <p className="py-8 text-center text-sm text-mist">
             No positive stock value to chart. Items with zero stock value are omitted.
           </p>
+        ) : locationStock.length === 1 ? (
+          <LocationStockTable locations={locationStock} />
         ) : (
-          <LocationStockTreemap locations={locationStock} />
+          <>
+            <LocationStockTreemap locations={locationStock} />
+            <div className="mt-2 border-t border-white/10 pt-3">
+              <LocationStockTable locations={locationStock} />
+            </div>
+          </>
         )}
       </section>
 
@@ -335,19 +470,21 @@ export default function InventoryDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="expanded-location-treemap-title"
+          ref={locationDialogRef}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setLocationExpanded(false);
           }}
         >
-          <div className="max-h-[95vh] w-full max-w-7xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+          <div className="max-h-[95vh] w-full max-w-7xl overflow-y-auto rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 id="expanded-location-treemap-title" className="text-xl font-bold text-gray-900">
+                <h2 id="expanded-location-treemap-title" className="text-xl font-bold text-chalk">
                   Stock Value by Location
                 </h2>
-                <p className="text-sm text-gray-500">Hover over a tile for its stock value and item count.</p>
+                <p className="text-sm text-mist">Hover over a tile for its stock value and item count.</p>
               </div>
               <button
+                ref={locationCloseButtonRef}
                 type="button"
                 className="btn-ghost px-3 py-2"
                 onClick={() => setLocationExpanded(false)}
@@ -358,64 +495,53 @@ export default function InventoryDashboard() {
               </button>
             </div>
             <LocationStockTreemap locations={locationStock} expanded />
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 text-left text-xs uppercase text-gray-500">
-                    <th className="py-2 pr-4">Location</th>
-                    <th className="py-2 px-4 text-right">Items</th>
-                    <th className="py-2 pl-4 text-right">Stock Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {locationStock.map((location) => (
-                    <tr key={location.id} className="border-b border-gray-100">
-                      <td className="py-2 pr-4">{location.name}</td>
-                      <td className="py-2 px-4 text-right">{location.itemCount}</td>
-                      <td className="py-2 pl-4 text-right whitespace-nowrap">{formatCurrency(location.stockValue)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <LocationStockTable locations={locationStock} />
           </div>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <div className="bg-white rounded-lg shadow border border-gray-200 p-6">
+          <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-gray-900">Recent Stock Activity</h2>
-              <Link href="/inventory/adjustments" className="text-sm text-Inpay-600 hover:text-Inpay-700">
+              <h2 className="text-lg font-semibold text-chalk">Recent Stock Activity</h2>
+              <Link href="/inventory/adjustments" className="text-sm text-signal hover:text-signal/80">
                 Manage adjustments
               </Link>
             </div>
             {loading ? (
-              <p className="text-sm text-gray-500">Loading stock activity...</p>
+              <p className="text-sm text-mist">Loading stock activity...</p>
             ) : loadError || !summary ? (
-              <p className="text-sm text-gray-500">Stock activity unavailable.</p>
+              <p className="text-sm text-mist">Stock activity unavailable.</p>
             ) : summary.recentActivity.length === 0 ? (
-              <p className="text-sm text-gray-500">No stock activity yet.</p>
+              <div className="py-2">
+                <p className="text-sm font-medium text-chalk">No stock activity yet.</p>
+                <p className="mt-1 text-sm text-mist">
+                  Activity appears after stock is adjusted, purchased, or transferred.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link href="/inventory/items" className="btn-ghost">Add an item</Link>
+                  <Link href="/inventory/purchasing" className="btn-ghost">Open purchasing</Link>
+                </div>
+              </div>
             ) : (
-              <ul className="divide-y divide-gray-100">
+              <ul className="divide-y divide-white/10">
                 {summary.recentActivity.map((activity) => (
                   <li key={activity.id} className="flex items-center justify-between gap-4 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-gray-900">{activity.title}</p>
-                      <p className="text-xs text-gray-500">
+                      <p className="truncate text-sm font-medium text-chalk">{activity.title}</p>
+                      <p className="text-xs text-mist">
                         {activity.description} · {new Date(activity.createdAt).toLocaleDateString()}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <span className={`badge ${
                         activity.kind === 'purchase' ? 'badge-ok'
-                          : activity.kind === 'sale' ? 'badge-bad'
-                            : activity.kind === 'transfer' ? 'badge-warn' : ''
+                          : activity.kind === 'transfer' ? 'badge-warn' : ''
                       }`}>
                         {ACTIVITY_LABELS[activity.kind]}
                       </span>
-                      <p className="text-sm font-medium text-gray-900">
+                      <p className="text-sm font-medium text-chalk">
                         {activity.quantityLabel}
                       </p>
                     </div>
@@ -425,33 +551,29 @@ export default function InventoryDashboard() {
             )}
           </div>
         </div>
-        <div className="bg-white rounded-lg shadow border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
-          <div className="space-y-3">
-            <Link href="/inventory/items" className="btn-primary w-full">
-              + Add Item
-            </Link>
-            <Link href="/inventory/stock" className="btn-ghost w-full">
-              Stock Status
-            </Link>
-            <Link href="/inventory/adjustments" className="btn-ghost w-full">
-              Adjust Stock
-            </Link>
-            <Link href="/inventory/transfers" className="btn-ghost w-full">
-              Transfers
-            </Link>
-            <Link href="/inventory/purchasing" className="btn-ghost w-full">
-              Purchasing
-            </Link>
-            <Link href="/inventory/categories" className="btn-ghost w-full">
-              Categories
-            </Link>
-            <Link href="/inventory/units" className="btn-ghost w-full">
-              Units
-            </Link>
-            <Link href="/inventory/locations" className="btn-ghost w-full">
-              Locations
-            </Link>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <h2 className="mb-4 text-lg font-semibold text-chalk">More inventory tools</h2>
+          <div className="space-y-4">
+            <section aria-labelledby="stock-workflows-heading">
+              <h3 id="stock-workflows-heading" className="mb-2 text-xs font-semibold uppercase tracking-wide text-mist">
+                Stock workflows
+              </h3>
+              <div className="space-y-2">
+                <Link href="/inventory/stock" className="btn-ghost w-full">Stock status</Link>
+                <Link href="/inventory/transfers" className="btn-ghost w-full">Transfers</Link>
+                <Link href="/inventory/purchasing" className="btn-ghost w-full">Purchasing</Link>
+              </div>
+            </section>
+            <section aria-labelledby="catalog-setup-heading">
+              <h3 id="catalog-setup-heading" className="mb-2 text-xs font-semibold uppercase tracking-wide text-mist">
+                Catalog setup
+              </h3>
+              <div className="space-y-2">
+                <Link href="/inventory/categories" className="btn-ghost w-full">Categories</Link>
+                <Link href="/inventory/units" className="btn-ghost w-full">Units</Link>
+                <Link href="/inventory/locations" className="btn-ghost w-full">Locations</Link>
+              </div>
+            </section>
           </div>
         </div>
       </div>

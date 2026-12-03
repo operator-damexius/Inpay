@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import SystemAccount from '@/models/SystemAccount';
+import StaffAccount from '@/models/StaffAccount';
 import { connectToDatabase } from '@/lib/mongoose';
 import {
   ADMIN_SESSION_COOKIE,
@@ -13,6 +14,7 @@ import {
   verifyAdminCredentials,
   verifyAdminPassword,
 } from '@/lib/admin-auth';
+import { DEFAULT_ADMIN_PIN, hashAdminPin } from '@/lib/admin-pin';
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -30,10 +32,9 @@ export async function POST(request: Request) {
     !body ||
     typeof body.username !== 'string' ||
     typeof body.password !== 'string' ||
-    !body.username.trim() ||
-    body.username.trim().length > 100 ||
     !body.password ||
-    body.password.length > 256
+    !body.username.trim() ||
+    body.username.trim().length > 100
   ) {
     return NextResponse.json({ error: 'Enter a valid username and password.' }, { status: 400 });
   }
@@ -46,7 +47,38 @@ export async function POST(request: Request) {
       { status: 503 }
     );
   }
+
   let account = await SystemAccount.findOne({ key: 'admin' });
+  const staffAccount = await StaffAccount.findOne({
+    username: body.username.trim(),
+    isActive: true,
+  });
+  if (
+    staffAccount &&
+    verifyAdminPassword(body.password, staffAccount.passwordSalt, staffAccount.passwordHash)
+  ) {
+    const response = NextResponse.json({
+      authenticated: true,
+      username: staffAccount.username,
+      role: staffAccount.role,
+    });
+    response.cookies.set(
+      ADMIN_SESSION_COOKIE,
+      createAdminSession(
+        staffAccount._id.toString(),
+        staffAccount.username,
+        staffAccount.sessionVersion
+      ),
+      {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        path: '/',
+        maxAge: ADMIN_SESSION_MAX_AGE,
+      }
+    );
+    return response;
+  }
   if (!account) {
     if (!isAdminBootstrapConfigured()) {
       return NextResponse.json(
@@ -59,6 +91,7 @@ export async function POST(request: Request) {
     }
 
     const { salt, hash } = hashAdminPassword(body.password);
+    const defaultPin = hashAdminPin(DEFAULT_ADMIN_PIN);
     try {
       account = await SystemAccount.findOneAndUpdate(
         { key: 'admin' },
@@ -68,6 +101,9 @@ export async function POST(request: Request) {
             username: body.username.trim(),
             passwordSalt: salt,
             passwordHash: hash,
+            pinSalt: defaultPin.salt,
+            pinHash: defaultPin.hash,
+            pinVersion: defaultPin.version,
             sessionVersion: randomBytes(16).toString('hex'),
           },
         },
@@ -94,7 +130,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid username or password.' }, { status: 401 });
   }
 
-  const response = NextResponse.json({ authenticated: true, username: account.username });
+  const response = NextResponse.json({
+    authenticated: true,
+    username: account.username,
+    role: 'systemAdmin',
+  });
   response.cookies.set(
     ADMIN_SESSION_COOKIE,
     createAdminSession(account._id.toString(), account.username, account.sessionVersion),

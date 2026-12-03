@@ -5,7 +5,18 @@ export interface IPayrollDetail extends Document {
   employee: mongoose.Types.ObjectId;
   regularPay: number;
   overtimePay: number;
+  pointPay: number;
+  pointsEarned: number;
+  pointValue: number;
+  payMethod: 'time' | 'points';
   sssDeduction: number;
+  sssEmployerContribution: number;
+  philHealthDeduction: number;
+  philHealthEmployerContribution: number;
+  pagIbigDeduction: number;
+  pagIbigEmployerContribution: number;
+  totalDeductions: number;
+  employerCost: number;
   thirteenth: number;
   grossPay: number;
   netPay: number;
@@ -15,6 +26,14 @@ export interface IPayrollDetail extends Document {
   hourlyRate?: number;
   overtimeMultiplier?: number;
   sssRate?: number;
+  sssEmployerRate?: number;
+  philHealthRate?: number;
+  philHealthEmployerRate?: number;
+  pagIbigRate?: number;
+  pagIbigEmployerRate?: number;
+  sssContributionBase?: number;
+  philHealthContributionBase?: number;
+  pagIbigContributionBase?: number;
   thirteenthRate?: number;
   notes?: string;
 }
@@ -24,7 +43,18 @@ const PayrollDetailSchema = new Schema<IPayrollDetail>({
   employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
   regularPay: { type: Number, default: 0 },
   overtimePay: { type: Number, default: 0 },
+  pointPay: { type: Number, default: 0 },
+  pointsEarned: { type: Number, default: 0 },
+  pointValue: { type: Number, default: 0 },
+  payMethod: { type: String, enum: ['time', 'points'], default: 'time' },
   sssDeduction: { type: Number, default: 0 },
+  sssEmployerContribution: { type: Number, default: 0 },
+  philHealthDeduction: { type: Number, default: 0 },
+  philHealthEmployerContribution: { type: Number, default: 0 },
+  pagIbigDeduction: { type: Number, default: 0 },
+  pagIbigEmployerContribution: { type: Number, default: 0 },
+  totalDeductions: { type: Number, default: 0 },
+  employerCost: { type: Number, default: 0 },
   thirteenth: { type: Number, default: 0 },
   grossPay: { type: Number, default: 0 },
   netPay: { type: Number, default: 0 },
@@ -34,6 +64,14 @@ const PayrollDetailSchema = new Schema<IPayrollDetail>({
   hourlyRate: { type: Number },
   overtimeMultiplier: { type: Number },
   sssRate: { type: Number },
+  sssEmployerRate: { type: Number },
+  philHealthRate: { type: Number },
+  philHealthEmployerRate: { type: Number },
+  pagIbigRate: { type: Number },
+  pagIbigEmployerRate: { type: Number },
+  sssContributionBase: { type: Number },
+  philHealthContributionBase: { type: Number },
+  pagIbigContributionBase: { type: Number },
   thirteenthRate: { type: Number },
   notes: { type: String },
 });
@@ -41,7 +79,22 @@ const PayrollDetailSchema = new Schema<IPayrollDetail>({
 PayrollDetailSchema.index({ run: 1, employee: 1 }, { unique: true });
 
 const existingPayrollDetailModel = mongoose.models.PayrollDetail;
-if (existingPayrollDetailModel && !existingPayrollDetailModel.schema.path('breakHours')) {
+const payrollDetailPaths = [
+  'breakHours',
+  'pointPay',
+  'pointsEarned',
+  'payMethod',
+  'sssEmployerContribution',
+  'philHealthDeduction',
+  'philHealthEmployerContribution',
+  'pagIbigDeduction',
+  'pagIbigEmployerContribution',
+  'employerCost',
+  'sssContributionBase',
+  'philHealthContributionBase',
+  'pagIbigContributionBase',
+];
+if (existingPayrollDetailModel && payrollDetailPaths.some((path) => !existingPayrollDetailModel.schema.path(path))) {
   delete mongoose.models.PayrollDetail;
 }
 

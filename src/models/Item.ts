@@ -2,6 +2,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IItem extends Document {
   sku: string;
+  barcode?: string;
   name: string;
   category?: mongoose.Types.ObjectId;
   unit?: mongoose.Types.ObjectId;
@@ -18,6 +19,7 @@ export interface IItem extends Document {
 
 const ItemSchema = new Schema<IItem>({
   sku: { type: String, required: true, unique: true, trim: true },
+  barcode: { type: String, trim: true, uppercase: true, maxlength: 128, default: undefined },
   name: { type: String, required: true, trim: true },
   category: { type: Schema.Types.ObjectId, ref: 'Category' },
   unit: { type: Schema.Types.ObjectId, ref: 'Unit' },
@@ -32,6 +34,11 @@ const ItemSchema = new Schema<IItem>({
   createdAt: { type: Date, default: Date.now },
 });
 
-ItemSchema.index({ sku: 1 }, { unique: true });
+ItemSchema.index({ barcode: 1 }, { unique: true, sparse: true });
+
+const existingItemModel = mongoose.models.Item;
+if (existingItemModel && !existingItemModel.schema.path('barcode')) {
+  delete mongoose.models.Item;
+}
 
 export default mongoose.models.Item || mongoose.model<IItem>('Item', ItemSchema);

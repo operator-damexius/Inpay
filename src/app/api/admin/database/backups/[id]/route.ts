@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongoose';
 import { downloadRecoveryBackup, isValidBackupId } from '@/lib/admin-database';
-import { getAdminUsername } from '@/lib/admin-auth';
+import { getAdminSettingsUsername } from '@/lib/admin-auth';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await getAdminUsername(request))) {
-    return NextResponse.json({ error: 'Admin login required.' }, { status: 401 });
+  if (!(await getAdminSettingsUsername(request))) {
+    return NextResponse.json({ error: 'Enter the Settings PIN to continue.' }, { status: 401 });
   }
   const { id } = await params;
   if (!isValidBackupId(id)) {

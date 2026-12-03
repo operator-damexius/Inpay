@@ -7,6 +7,7 @@ import Link from 'next/link';
 type Item = {
   _id: string;
   sku: string;
+  barcode?: string;
   name: string;
   price: number;
   sellingPrice: number;
@@ -57,11 +58,11 @@ export default function ItemsPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<string>('');
   const [form, setForm] = useState({
-    sku: '', name: '', icon: '', price: '', sellingPrice: '', reorderLevel: '', stockOnHand: '',
+    sku: '', barcode: '', name: '', icon: '', price: '', sellingPrice: '', reorderLevel: '', stockOnHand: '',
     category: '', unit: '', location: '', notes: '', isActive: true,
   });
   const [editForm, setEditForm] = useState({
-    _id: '', sku: '', name: '', icon: '', price: '', sellingPrice: '', reorderLevel: '', stockOnHand: '',
+    _id: '', sku: '', barcode: '', name: '', icon: '', price: '', sellingPrice: '', reorderLevel: '', stockOnHand: '',
     category: '', unit: '', location: '', notes: '', isActive: true,
   });
   const [cats, setCats] = useState<any[]>([]);
@@ -127,7 +128,7 @@ export default function ItemsPage() {
     }
     setItems([data, ...items]);
     setOpen(false);
-    setForm({ sku: '', name: '', icon: '', price: '', sellingPrice: '', reorderLevel: '', stockOnHand: '', category: '', unit: '', location: '', notes: '', isActive: true });
+    setForm({ sku: '', barcode: '', name: '', icon: '', price: '', sellingPrice: '', reorderLevel: '', stockOnHand: '', category: '', unit: '', location: '', notes: '', isActive: true });
   };
 
   const updateItem = async (e: React.FormEvent) => {
@@ -168,6 +169,7 @@ export default function ItemsPage() {
     setEditForm({
       _id: item._id,
       sku: item.sku,
+      barcode: item.barcode || '',
       name: item.name,
       icon: item.icon || '',
       price: item.price.toString(),
@@ -186,7 +188,7 @@ export default function ItemsPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Items</h1>
+        <h1 className="text-2xl font-bold text-white">Items</h1>
         <div className="flex gap-2">
           <Link href="/inventory/units" className="btn-ghost">Manage Units</Link>
           <button className="btn-primary" onClick={() => { setFormError(''); setOpen(true); }}>
@@ -202,11 +204,11 @@ export default function ItemsPage() {
       )}
 
       {loading ? (
-        <p className="text-gray-500">Loading...</p>
+        <p className="text-white">Loading...</p>
       ) : loadError ? (
         <p className="text-red-600" role="alert">Could not load items: {loadError}</p>
       ) : items.length === 0 ? (
-        <p className="text-gray-500">No items yet.</p>
+        <p className="text-white">No items yet.</p>
       ) : (
         <table className="table">
           <thead>
@@ -274,7 +276,7 @@ export default function ItemsPage() {
                   />
                   <button
                     type="button"
-                    className="btn-ghost px-3"
+                    className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 px-3"
                     onClick={generateSKU}
                     title="Auto-generate SKU"
                   >
@@ -292,6 +294,18 @@ export default function ItemsPage() {
                   placeholder="📦"
                 />
               </div>
+            </div>
+            <div>
+              <label className="label" htmlFor="item-barcode">Barcode</label>
+              <input
+                id="item-barcode"
+                className="input"
+                name="barcode"
+                maxLength={128}
+                value={form.barcode}
+                onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                placeholder="Optional; defaults to scanning the SKU"
+              />
             </div>
             <div>
               <label className="label">Item Name</label>
@@ -400,7 +414,11 @@ export default function ItemsPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">
@@ -428,6 +446,18 @@ export default function ItemsPage() {
                   value={editForm.sku}
                   onChange={(e) => setEditForm({ ...editForm, sku: e.target.value })}
                   required
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="edit-item-barcode">Barcode</label>
+                <input
+                  id="edit-item-barcode"
+                  className="input"
+                  name="barcode"
+                  maxLength={128}
+                  value={editForm.barcode}
+                  onChange={(e) => setEditForm({ ...editForm, barcode: e.target.value })}
+                  placeholder="Optional"
                 />
               </div>
               <div>
@@ -533,7 +563,11 @@ export default function ItemsPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">
-              <button type="button" className="btn-ghost" onClick={() => setEditOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                onClick={() => setEditOpen(false)}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn-primary">

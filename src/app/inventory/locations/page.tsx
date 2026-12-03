@@ -78,8 +78,8 @@ export default function LocationsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Locations</h1>
-          <p className="text-gray-600">Add the places where inventory is stored.</p>
+          <h1 className="text-2xl font-bold text-white">Locations</h1>
+          <p className="text-white">Add the places where inventory is stored.</p>
         </div>
         <Link href="/inventory/transfers" className="btn-ghost">Stock Transfers</Link>
       </div>
@@ -120,16 +120,16 @@ export default function LocationsPage() {
       <div className="bg-white rounded-lg shadow border border-gray-200">
         <div className="p-4 border-b border-gray-200 font-semibold text-gray-900">Saved Locations</div>
         {loading ? (
-          <p className="p-6 text-gray-500">Loading locations...</p>
+          <p className="p-6 text-gray-600">Loading locations...</p>
         ) : locations.length === 0 ? (
-          <p className="p-6 text-gray-500">No locations yet. Add one above to use it in a transfer.</p>
+          <p className="p-6 text-gray-600">No locations yet. Add one above to use it in a transfer.</p>
         ) : (
           <ul className="divide-y divide-gray-200">
             {locations.map((location) => (
               <li key={location._id} className="p-4 flex items-center gap-3">
-                <MapPin size={18} className="text-gray-500" />
+                <MapPin size={18} className="text-gray-600" />
                 <span className="font-medium text-gray-900">{location.name}</span>
-                <span className="text-sm text-gray-500">{location.code}</span>
+                <span className="text-sm text-gray-600">{location.code}</span>
               </li>
             ))}
           </ul>

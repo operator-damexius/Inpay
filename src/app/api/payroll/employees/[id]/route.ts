@@ -3,7 +3,8 @@ import Employee from '@/models/Employee';
 import Attendance from '@/models/Attendance';
 import EmployeeAccount from '@/models/EmployeeAccount';
 import PayrollDetail from '@/models/PayrollDetail';
-import CashierCredential from '@/models/CashierCredential';
+import PointTask from '@/models/PointTask';
+import AttendancePin from '@/models/AttendancePin';
 import mongoose from 'mongoose';
 import { connectToDatabase } from '@/lib/mongoose';
 import { ApiError, withErrorHandler } from '@/lib/api-handler';
@@ -14,6 +15,10 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
     throw new ApiError('Invalid employee.', 400);
   }
   await connectToDatabase();
+  const existingEmployee = await Employee.findById(id).select('payMethod');
+  if (!existingEmployee) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
   const body = await req.json();
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new ApiError('Employee update is invalid.', 400);
@@ -22,15 +27,25 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
   const firstname = typeof body.firstname === 'string' ? body.firstname.trim() : '';
   const lastname = typeof body.lastname === 'string' ? body.lastname.trim() : '';
   const shift = typeof body.shift === 'string' ? body.shift.trim() : '';
-  const ratePerDay = Number(body.ratePerDay);
+  const payMethod = body.payMethod === undefined ? existingEmployee.payMethod : body.payMethod;
+  const ratePerDay = payMethod === 'points' ? 0 : Number(body.ratePerDay);
   if (!employeeNo || !firstname || !lastname || !shift) {
     throw new ApiError('Employee number, name, and shift are required.', 400);
   }
-  if (!Number.isFinite(ratePerDay) || ratePerDay <= 0) {
+  if (payMethod !== 'time' && payMethod !== 'points') {
+    throw new ApiError('Choose time-based or point-based pay.', 400);
+  }
+  if (payMethod === 'time' && (!Number.isFinite(ratePerDay) || ratePerDay <= 0)) {
     throw new ApiError('Enter a positive daily rate.', 400);
   }
   if (await Employee.exists({ employeeNo, _id: { $ne: id } })) {
     throw new ApiError('An employee with this number already exists.', 409);
+  }
+  if (payMethod !== existingEmployee.payMethod && await PointTask.exists({ employee: id })) {
+    throw new ApiError(
+      'An employee with output task history cannot change pay method.',
+      409
+    );
   }
 
   const update: {
@@ -38,6 +53,7 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
     firstname: string;
     lastname: string;
     shift: string;
+    payMethod: 'time' | 'points';
     ratePerDay: number;
     isActive: boolean;
     dateHired?: Date | null;
@@ -46,6 +62,7 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
     firstname,
     lastname,
     shift,
+    payMethod,
     ratePerDay,
     isActive: body.isActive !== false,
   };
@@ -82,19 +99,20 @@ export const DELETE = withErrorHandler(async (req: Request, { params }: { params
         throw new ApiError('Employee not found.', 404);
       }
 
-      const [hasAttendance, hasPayrollDetails, hasAccount] = await Promise.all([
+      const [hasAttendance, hasPayrollDetails, hasAccount, hasPointTasks] = await Promise.all([
         Attendance.exists({ employee: id }).session(session),
         PayrollDetail.exists({ employee: id }).session(session),
         EmployeeAccount.exists({ employee: id }).session(session),
+        PointTask.exists({ employee: id }).session(session),
       ]);
-      if (hasAttendance || hasPayrollDetails || hasAccount) {
+      if (hasAttendance || hasPayrollDetails || hasAccount || hasPointTasks) {
         throw new ApiError(
-          'This employee has attendance, payroll, or account history. Deactivate the employee instead of deleting it.',
+          'This employee has attendance, payroll, account, or task history. Deactivate the employee instead of deleting it.',
           409
         );
       }
 
-      await CashierCredential.deleteOne({ employee: id }, { session });
+      await AttendancePin.deleteOne({ employee: id }, { session });
       await employee.deleteOne({ session });
     });
   } finally {

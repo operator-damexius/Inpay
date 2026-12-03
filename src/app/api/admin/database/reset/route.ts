@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongoose';
 import { resetBusinessData, storeRecoveryBackup } from '@/lib/admin-database';
-import { getAdminUsername, isSameOriginRequest } from '@/lib/admin-auth';
+import { getAdminSettingsUsername, isSameOriginRequest } from '@/lib/admin-auth';
+import { recordAuditEvent } from '@/lib/audit-log';
 
 export async function POST(request: Request) {
-  if (!(await getAdminUsername(request))) {
-    return NextResponse.json({ error: 'Admin login required.' }, { status: 401 });
+  const username = await getAdminSettingsUsername(request);
+  if (!username) {
+    return NextResponse.json({ error: 'Enter the Settings PIN to continue.' }, { status: 401 });
   }
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
@@ -20,6 +22,11 @@ export async function POST(request: Request) {
     await connectToDatabase();
     const recoveryBackup = await storeRecoveryBackup('before-reset');
     await resetBusinessData();
+    await recordAuditEvent(
+      { accountId: '', username, role: 'systemAdmin' },
+      'RESET',
+      'business data'
+    );
     return NextResponse.json({
       reset: true,
       preservedSettings: true,

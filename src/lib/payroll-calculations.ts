@@ -9,6 +9,8 @@ export interface PayrollCalculationInput {
   sssRate: number;
   thirteenthEnabled: boolean;
   thirteenthRate: number;
+  pointsEarned?: number;
+  pointValue?: number;
 }
 
 export interface PayrollCalculation {
@@ -17,10 +19,29 @@ export interface PayrollCalculation {
   hourlyRate: number;
   regularPay: number;
   overtimePay: number;
+  pointsEarned: number;
+  pointValue: number;
+  pointPay: number;
   grossPay: number;
   sssDeduction: number;
   thirteenthAccrual: number;
   netPay: number;
+}
+
+export interface MonthlyContributionInput {
+  currentBase: number;
+  previousMonthlyBase: number;
+  employeeRate: number;
+  employerRate: number;
+  monthlyMinimumBase: number;
+  monthlyMaximumBase: number;
+}
+
+export interface MonthlyContribution {
+  contributionBase: number;
+  eligibleBase: number;
+  employeeContribution: number;
+  employerContribution: number;
 }
 
 export function sumAttendanceRecords(
@@ -41,11 +62,62 @@ export function sumAttendanceRecords(
   return totalsByEmployee;
 }
 
-function roundMoney(amount: number) {
+export function roundMoney(amount: number) {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
+export function calculateMonthlyContribution(input: MonthlyContributionInput): MonthlyContribution {
+  const values = [
+    input.currentBase,
+    input.previousMonthlyBase,
+    input.employeeRate,
+    input.employerRate,
+    input.monthlyMinimumBase,
+    input.monthlyMaximumBase,
+  ];
+  if (
+    values.some((value) => !Number.isFinite(value) || value < 0) ||
+    input.employeeRate > 1 ||
+    input.employerRate > 1 ||
+    (input.monthlyMaximumBase > 0 && input.monthlyMinimumBase > input.monthlyMaximumBase)
+  ) {
+    throw new RangeError('Contribution calculation values are invalid.');
+  }
+
+  const contributionBase = roundMoney(input.currentBase);
+  if (contributionBase === 0) {
+    return {
+      contributionBase,
+      eligibleBase: 0,
+      employeeContribution: 0,
+      employerContribution: 0,
+    };
+  }
+
+  const applyBounds = (base: number) => {
+    if (base === 0) return 0;
+    const minimumAdjusted = Math.max(base, input.monthlyMinimumBase);
+    return input.monthlyMaximumBase > 0
+      ? Math.min(minimumAdjusted, input.monthlyMaximumBase)
+      : minimumAdjusted;
+  };
+  const eligibleBase = roundMoney(Math.max(
+    0,
+    applyBounds(input.previousMonthlyBase + contributionBase) -
+      applyBounds(input.previousMonthlyBase)
+  ));
+
+  return {
+    contributionBase,
+    eligibleBase,
+    employeeContribution: roundMoney(eligibleBase * input.employeeRate),
+    employerContribution: roundMoney(eligibleBase * input.employerRate),
+  };
+}
+
 export function calculatePayroll(input: PayrollCalculationInput): PayrollCalculation {
+  const pointsEarned = input.pointsEarned ?? 0;
+  const pointValue = input.pointValue ?? 0;
   const values = [
     input.totalHours,
     input.overtimeHours,
@@ -54,6 +126,8 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
     input.overtimeMultiplier,
     input.sssRate,
     input.thirteenthRate,
+    pointsEarned,
+    pointValue,
   ];
   if (
     values.some((value) => !Number.isFinite(value) || value < 0) ||
@@ -74,12 +148,13 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
   const overtimePay = input.overtimeEnabled
     ? roundMoney(overtimeHours * hourlyRate * input.overtimeMultiplier)
     : 0;
-  const grossPay = roundMoney(regularPay + overtimePay);
+  const pointPay = roundMoney(pointsEarned * pointValue);
+  const grossPay = roundMoney(regularPay + overtimePay + pointPay);
   const sssDeduction = input.sssEnabled
     ? roundMoney(grossPay * input.sssRate)
     : 0;
   const thirteenthAccrual = input.thirteenthEnabled
-    ? roundMoney(regularPay * input.thirteenthRate)
+    ? roundMoney((regularPay + pointPay) * input.thirteenthRate)
     : 0;
 
   return {
@@ -88,6 +163,9 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
     hourlyRate,
     regularPay,
     overtimePay,
+    pointsEarned,
+    pointValue,
+    pointPay,
     grossPay,
     sssDeduction,
     thirteenthAccrual,

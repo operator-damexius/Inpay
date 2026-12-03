@@ -1,27 +1,28 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Printer } from 'lucide-react';
+import { FileDown, Printer } from 'lucide-react';
+import { downloadDataSheetPdf } from '@/lib/datasheet-pdf';
+import {
+  payrollDataSheetSchema,
+  payrollRunSchema,
+  type PayrollDataSheetRow,
+  type PayrollRunRow,
+} from '@/lib/data-sheet-types';
 
-type Detail = {
-  _id: string;
-  employee: { employeeNo: string; firstname: string; lastname: string } | null;
-  regularPay: number;
-  overtimePay: number;
-  grossPay: number;
-  sssDeduction: number;
-  thirteenth: number;
-  netPay: number;
-  baseHoursPaid?: number;
-  overtimeHours?: number;
-  breakHours?: number;
-  hourlyRate?: number;
-  overtimeMultiplier?: number;
-  sssRate?: number;
-  thirteenthRate?: number;
-};
+type Detail = PayrollDataSheetRow;
+type Run = PayrollRunRow;
 
-type Run = { _id: string; periodStart: string; periodEnd: string; status: string };
+const money = (value: number) => `PHP ${value.toFixed(2)}`;
+const pointPay = (detail: Detail) => detail.pointPay ?? 0;
+const deductions = (detail: Detail) => detail.totalDeductions ??
+  detail.sssDeduction +
+  (detail.philHealthDeduction ?? 0) +
+  (detail.pagIbigDeduction ?? 0);
+const employerShares = (detail: Detail) =>
+  (detail.sssEmployerContribution ?? 0) +
+  (detail.philHealthEmployerContribution ?? 0) +
+  (detail.pagIbigEmployerContribution ?? 0);
 
 export default function ReportsPage() {
   const [runs, setRuns] = useState<Run[]>([]);
@@ -31,9 +32,22 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch('/api/payroll/payroll-runs')
-      .then((r) => r.json())
-      .then(setRuns);
+    let active = true;
+    fetch('/api/payroll/payroll-runs', { cache: 'no-store' })
+      .then(async (response) => {
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message = typeof data === 'object' && data !== null && 'error' in data &&
+            typeof data.error === 'string' ? data.error : 'Could not load payroll runs.';
+          throw new Error(message);
+        }
+        return payrollRunSchema.array().parse(data);
+      })
+      .then((data) => { if (active) setRuns(data); })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Could not load payroll runs.');
+      });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -46,9 +60,13 @@ export default function ReportsPage() {
     setLoading(true);
     fetch(`/api/payroll/payroll-details?run=${encodeURIComponent(requestedRun)}`)
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not load payslips.');
-        return result;
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message = typeof result === 'object' && result !== null && 'error' in result &&
+          typeof result.error === 'string' ? result.error : 'Could not load payslips.';
+        throw new Error(message);
+      }
+      return payrollDataSheetSchema.array().parse(result);
       })
       .then(setDetails)
       .catch((loadError: Error) => setError(loadError.message))
@@ -61,9 +79,13 @@ export default function ReportsPage() {
     setError('');
     try {
       const response = await fetch(`/api/payroll/payroll-details?run=${encodeURIComponent(selectedRun)}`);
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not load payslips.');
-      setDetails(result);
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message = typeof result === 'object' && result !== null && 'error' in result &&
+          typeof result.error === 'string' ? result.error : 'Could not load payslips.';
+        throw new Error(message);
+      }
+      setDetails(payrollDataSheetSchema.array().parse(result));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Could not load payslips.');
     } finally {
@@ -72,11 +94,42 @@ export default function ReportsPage() {
   };
 
   const print = () => window.print();
+  const downloadReport = () => {
+    const run = runs.find((candidate) => candidate._id === selectedRun);
+    downloadDataSheetPdf<Detail>({
+      title: 'Payroll data sheet',
+      subtitle: run
+        ? `${new Date(run.periodStart).toLocaleDateString('en-PH')} – ${new Date(run.periodEnd).toLocaleDateString('en-PH')}`
+        : 'Payroll report and payslips',
+      filename: `inpay-payroll-${selectedRun || 'report'}.pdf`,
+      columns: [
+        { header: 'Employee', value: (detail) => detail.employee
+          ? `${detail.employee.employeeNo} — ${detail.employee.firstname} ${detail.employee.lastname}`
+          : 'Employee unavailable' },
+        { header: 'Pay method', value: (detail) => detail.payMethod === 'points' ? 'Output points' : 'Time-based' },
+        { header: 'Base hrs', value: (detail) => (detail.baseHoursPaid ?? 0).toFixed(2) },
+        { header: 'OT hrs', value: (detail) => (detail.overtimeHours ?? 0).toFixed(2) },
+        { header: 'Regular pay', value: (detail) => money(detail.regularPay) },
+        { header: 'Overtime pay', value: (detail) => money(detail.overtimePay) },
+        { header: 'Points', value: (detail) => (detail.pointsEarned ?? 0).toFixed(2) },
+        { header: 'Point pay', value: (detail) => money(pointPay(detail)) },
+        { header: 'Gross', value: (detail) => money(detail.grossPay) },
+        { header: 'SSS', value: (detail) => money(detail.sssDeduction) },
+        { header: 'PhilHealth', value: (detail) => money(detail.philHealthDeduction ?? 0) },
+        { header: 'Pag-IBIG', value: (detail) => money(detail.pagIbigDeduction ?? 0) },
+        { header: 'Deductions', value: (detail) => money(deductions(detail)) },
+        { header: 'Employer shares', value: (detail) => money(employerShares(detail)) },
+        { header: '13th accrual', value: (detail) => money(detail.thirteenth) },
+        { header: 'Net pay', value: (detail) => money(detail.netPay) },
+      ],
+      rows: details,
+    });
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Reports & Payslips</h1>
+        <h1 className="text-2xl font-bold text-white">Reports & Payslips</h1>
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -84,8 +137,9 @@ export default function ReportsPage() {
       <div className="bg-white rounded-lg shadow border border-gray-200 p-6">
         <form onSubmit={(e) => { e.preventDefault(); loadDetails(); }} className="flex gap-4 items-end">
           <div>
-            <label className="label">Select Payroll Run</label>
+            <label className="label" htmlFor="payroll-run-select">Select Payroll Run</label>
             <select
+              id="payroll-run-select"
               className="input"
               value={selectedRun}
               onChange={(e) => setSelectedRun(e.target.value)}
@@ -99,35 +153,54 @@ export default function ReportsPage() {
             </select>
           </div>
           <button type="submit" className="btn-primary">View</button>
-          <button type="button" className="btn-ghost" onClick={print} disabled={!details.length}>
+          <button
+            type="button"
+            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+            onClick={downloadReport}
+            disabled={!details.length}
+          >
+            <FileDown size={18} /> Download PDF
+          </button>
+          <button
+            type="button"
+            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+            onClick={print}
+            disabled={!details.length}
+          >
             <Printer size={18} /> Print
           </button>
         </form>
       </div>
 
       {loading ? (
-        <p className="text-gray-500 text-center py-8">Loading...</p>
+        <p className="text-white text-center py-8">Loading...</p>
       ) : details.length === 0 ? (
-        <p className="text-gray-500 text-center py-8">No payslips yet. Compute payroll first.</p>
+        <p className="text-white text-center py-8">No payslips yet. Compute payroll first.</p>
       ) : (
         <div className="bg-white rounded-lg shadow border border-gray-200">
-          <p className="px-4 pt-4 text-sm text-gray-600">
-            Gross = base pay + overtime pay. Net pay = gross − SSS. The 13th-month amount is an accrual shown separately,
-            not a deduction from take-home pay.
+          <p className="px-4 pt-4 text-sm text-gray-700">
+            Gross includes regular, overtime, and approved point earnings. Net pay subtracts employee contributions.
+            Employer shares are reported separately; 13th-month accrual is not deducted from take-home pay.
           </p>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
                 <tr>
                   <th>Employee</th>
+                  <th>Pay method</th>
                   <th className="text-right">Base Pay Hrs</th>
                   <th className="text-right">OT Hrs</th>
                   <th className="text-right">Break Hrs</th>
                   <th className="text-right">Hourly Rate</th>
                   <th className="text-right">Regular Pay</th>
                   <th className="text-right">Overtime Pay</th>
+                  <th className="text-right">Point Pay</th>
                   <th className="text-right">Gross</th>
                   <th className="text-right">SSS</th>
+                  <th className="text-right">PhilHealth</th>
+                  <th className="text-right">Pag-IBIG</th>
+                  <th className="text-right">Total Deductions</th>
+                  <th className="text-right">Employer Shares</th>
                   <th className="text-right">13th Accrual</th>
                   <th className="text-right">Net Pay</th>
                 </tr>
@@ -140,6 +213,7 @@ export default function ReportsPage() {
                         ? `${d.employee.employeeNo} - ${d.employee.firstname} ${d.employee.lastname}`
                         : 'Employee record unavailable'}
                     </td>
+                    <td>{d.payMethod === 'points' ? 'Output points' : 'Time-based'}</td>
                     <td className="text-right">{d.baseHoursPaid?.toFixed(2) ?? '—'}</td>
                     <td className="text-right">{d.overtimeHours?.toFixed(2) ?? '—'}</td>
                     <td className="text-right">{d.breakHours?.toFixed(2) ?? '—'}</td>
@@ -148,20 +222,30 @@ export default function ReportsPage() {
                     <td className="text-right">
                       ₱{d.overtimePay.toFixed(2)}
                       {d.overtimeMultiplier !== undefined && (
-                        <span className="block text-xs text-gray-500">×{d.overtimeMultiplier.toFixed(2)}</span>
+                        <span className="block text-xs text-gray-600">×{d.overtimeMultiplier.toFixed(2)}</span>
+                      )}
+                    </td>
+                    <td className="text-right">
+                      ₱{pointPay(d).toFixed(2)}
+                      {(d.pointsEarned ?? 0) > 0 && (
+                        <span className="block text-xs text-gray-600">{d.pointsEarned?.toFixed(2)} pts</span>
                       )}
                     </td>
                     <td className="text-right">₱{d.grossPay.toFixed(2)}</td>
                     <td className="text-right">
                       ₱{d.sssDeduction.toFixed(2)}
                       {d.sssRate !== undefined && (
-                        <span className="block text-xs text-gray-500">{(d.sssRate * 100).toFixed(2)}%</span>
+                        <span className="block text-xs text-gray-600">{(d.sssRate * 100).toFixed(2)}%</span>
                       )}
                     </td>
+                    <td className="text-right">₱{(d.philHealthDeduction ?? 0).toFixed(2)}</td>
+                    <td className="text-right">₱{(d.pagIbigDeduction ?? 0).toFixed(2)}</td>
+                    <td className="text-right">₱{deductions(d).toFixed(2)}</td>
+                    <td className="text-right">₱{employerShares(d).toFixed(2)}</td>
                     <td className="text-right">
                       ₱{d.thirteenth.toFixed(2)}
                       {d.thirteenthRate !== undefined && (
-                        <span className="block text-xs text-gray-500">{(d.thirteenthRate * 100).toFixed(2)}%</span>
+                        <span className="block text-xs text-gray-600">{(d.thirteenthRate * 100).toFixed(2)}%</span>
                       )}
                     </td>
                     <td className="text-right font-bold">₱{d.netPay.toFixed(2)}</td>
@@ -169,6 +253,7 @@ export default function ReportsPage() {
                 ))}
                 <tr className="font-bold bg-gray-50">
                   <td>Grand Total</td>
+                  <td></td>
                   <td className="text-right">
                     {details.reduce((sum, detail) => sum + (detail.baseHoursPaid ?? 0), 0).toFixed(2)}
                   </td>
@@ -181,8 +266,13 @@ export default function ReportsPage() {
                   <td className="text-right"></td>
                   <td className="text-right">₱{details.reduce((sum, detail) => sum + detail.regularPay, 0).toFixed(2)}</td>
                   <td className="text-right">₱{details.reduce((sum, detail) => sum + detail.overtimePay, 0).toFixed(2)}</td>
+                  <td className="text-right">₱{details.reduce((sum, detail) => sum + pointPay(detail), 0).toFixed(2)}</td>
                   <td className="text-right">₱{details.reduce((sum, detail) => sum + detail.grossPay, 0).toFixed(2)}</td>
                   <td className="text-right">₱{details.reduce((sum, detail) => sum + detail.sssDeduction, 0).toFixed(2)}</td>
+                  <td className="text-right">₱{details.reduce((sum, detail) => sum + (detail.philHealthDeduction ?? 0), 0).toFixed(2)}</td>
+                  <td className="text-right">₱{details.reduce((sum, detail) => sum + (detail.pagIbigDeduction ?? 0), 0).toFixed(2)}</td>
+                  <td className="text-right">₱{details.reduce((sum, detail) => sum + deductions(detail), 0).toFixed(2)}</td>
+                  <td className="text-right">₱{details.reduce((sum, detail) => sum + employerShares(detail), 0).toFixed(2)}</td>
                   <td className="text-right">₱{details.reduce((sum, detail) => sum + detail.thirteenth, 0).toFixed(2)}</td>
                   <td className="text-right">₱{details.reduce((sum, detail) => sum + detail.netPay, 0).toFixed(2)}</td>
                 </tr>
@@ -201,15 +291,21 @@ export default function ReportsPage() {
                 ? `${d.employee.employeeNo} - ${d.employee.firstname} ${d.employee.lastname}`
                 : 'Employee record unavailable'}
             </h3>
-            <p className="text-sm text-gray-600">Base-pay hours: {d.baseHoursPaid?.toFixed(2) ?? '—'}</p>
-            <p className="text-sm text-gray-600">Overtime hours: {d.overtimeHours?.toFixed(2) ?? '—'}</p>
-            <p className="text-sm text-gray-600">Unpaid break: {d.breakHours?.toFixed(2) ?? '—'} hours</p>
-            <p className="text-sm text-gray-600">Regular pay: ₱{d.regularPay.toFixed(2)}</p>
-            <p className="text-sm text-gray-600">Overtime pay: ₱{d.overtimePay.toFixed(2)}</p>
-            <p className="text-sm text-gray-600">Gross pay: ₱{d.grossPay.toFixed(2)}</p>
-            <p className="text-sm text-gray-600">SSS: ₱{d.sssDeduction.toFixed(2)}</p>
-            <p className="text-sm text-gray-600">13th-month accrual (not deducted): ₱{d.thirteenth.toFixed(2)}</p>
-            <p className="text-sm text-gray-600">Net Pay: ₱{d.netPay.toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Pay method: {d.payMethod === 'points' ? 'Output points' : 'Time-based'}</p>
+            <p className="text-sm text-gray-800">Base-pay hours: {d.baseHoursPaid?.toFixed(2) ?? '—'}</p>
+            <p className="text-sm text-gray-800">Overtime hours: {d.overtimeHours?.toFixed(2) ?? '—'}</p>
+            <p className="text-sm text-gray-800">Unpaid break: {d.breakHours?.toFixed(2) ?? '—'} hours</p>
+            <p className="text-sm text-gray-800">Regular pay: ₱{d.regularPay.toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Overtime pay: ₱{d.overtimePay.toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Output points: {(d.pointsEarned ?? 0).toFixed(2)} (₱{pointPay(d).toFixed(2)})</p>
+            <p className="text-sm text-gray-800">Gross pay: ₱{d.grossPay.toFixed(2)}</p>
+            <p className="text-sm text-gray-800">SSS: ₱{d.sssDeduction.toFixed(2)}</p>
+            <p className="text-sm text-gray-800">PhilHealth: ₱{(d.philHealthDeduction ?? 0).toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Pag-IBIG: ₱{(d.pagIbigDeduction ?? 0).toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Total deductions: ₱{deductions(d).toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Employer contributions: ₱{employerShares(d).toFixed(2)}</p>
+            <p className="text-sm text-gray-800">13th-month accrual (not deducted): ₱{d.thirteenth.toFixed(2)}</p>
+            <p className="text-sm text-gray-800">Net pay: ₱{d.netPay.toFixed(2)}</p>
           </div>
         ))}
       </div>

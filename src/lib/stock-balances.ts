@@ -1,6 +1,5 @@
 import type { ClientSession, Types } from 'mongoose';
 import StockBalance from '@/models/StockBalance';
-import { getCogsEligibleQuantityRemoved } from './cogs-stock';
 
 type Id = string | Types.ObjectId;
 
@@ -8,14 +7,13 @@ export async function addStock(
   itemId: Id,
   locationId: Id,
   quantity: number,
-  session: ClientSession,
-  cogsEligibleQuantity = 0
+  session: ClientSession
 ) {
   await StockBalance.updateOne(
     { item: itemId, location: locationId },
     {
       $setOnInsert: { item: itemId, location: locationId },
-      $inc: { quantity, cogsEligibleQuantity },
+      $inc: { quantity },
       $set: { updatedAt: new Date() },
     },
     { upsert: true, session }
@@ -32,40 +30,22 @@ export async function removeStock(
     { item: itemId, location: locationId },
     { session }
   );
-  if (!balance) return null;
+  if (!balance) return false;
 
   const available = Number(balance.quantity);
-  const eligible = Number(balance.cogsEligibleQuantity ?? 0);
-  if (
-    !Number.isFinite(available) ||
-    available < 0 ||
-    !Number.isFinite(eligible) ||
-    eligible < 0 ||
-    eligible > available
-  ) {
+  if (!Number.isFinite(available) || available < 0) {
     throw new Error(`Invalid stock balance for item ${itemId} at location ${locationId}.`);
   }
-  if (available < quantity) return null;
+  if (available < quantity) return false;
 
-  const cogsEligibleQuantity = getCogsEligibleQuantityRemoved(available, eligible, quantity);
-  const eligibilityFilter = balance.cogsEligibleQuantity === undefined
-    ? { cogsEligibleQuantity: { $exists: false } }
-    : { cogsEligibleQuantity: balance.cogsEligibleQuantity };
   const result = await StockBalance.collection.updateOne(
-    {
-      _id: balance._id,
-      quantity: { $gte: quantity },
-      ...eligibilityFilter,
-    },
+    { _id: balance._id, quantity: { $gte: quantity } },
     {
       $inc: { quantity: -quantity },
-      $set: {
-        cogsEligibleQuantity: eligible - cogsEligibleQuantity,
-        updatedAt: new Date(),
-      },
+      $set: { updatedAt: new Date() },
     },
     { session }
   );
 
-  return result.modifiedCount === 1 ? { cogsEligibleQuantity } : null;
+  return result.modifiedCount === 1;
 }

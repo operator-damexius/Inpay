@@ -26,6 +26,12 @@ type PayrollDashboardData = {
   totalEmployees: number;
   presentToday: number;
   openRuns: number;
+  activeRuns: {
+    _id: string;
+    periodStart: string;
+    periodEnd: string;
+    status: 'Open' | 'Review';
+  }[];
   latestRun: { periodStart: string; periodEnd: string; netPay: number | null } | null;
   payrollHistory: { periodStart: string; periodEnd: string; status: string; netPay: number }[];
   recentAttendance: AttendanceRecord[];
@@ -40,6 +46,14 @@ const formatCompactCurrency = (amount: number) =>
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(amount);
+const CHART_TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: '#132A3D',
+  border: '1px solid rgba(255, 255, 255, 0.15)',
+  borderRadius: '8px',
+  color: '#FFFFFF',
+};
+const CHART_TOOLTIP_LABEL_STYLE = { color: '#A6B9C7' };
+const CHART_TOOLTIP_ITEM_STYLE = { color: '#FFFFFF' };
 
 function formatPeriod(periodStart: string, periodEnd: string) {
   const start = new Date(periodStart);
@@ -47,6 +61,16 @@ function formatPeriod(periodStart: string, periodEnd: string) {
   const startLabel = start.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
   const endLabel = end.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
   return `${startLabel} – ${endLabel}, ${end.getFullYear()}`;
+}
+
+function formatElapsedTime(timeIn: string, now: number) {
+  const startTime = new Date(timeIn).getTime();
+  if (!Number.isFinite(startTime)) return 'Elapsed time unavailable';
+
+  const elapsedMinutes = Math.max(0, Math.floor((now - startTime) / 60_000));
+  const hours = Math.floor(elapsedMinutes / 60);
+  const minutes = elapsedMinutes % 60;
+  return `${hours}h ${minutes}m`;
 }
 
 function PayrollHistoryChart({
@@ -62,7 +86,7 @@ function PayrollHistoryChart({
   }));
 
   return (
-    <div className={expanded ? 'h-[60vh] min-h-96 w-full' : 'h-80 w-full'}>
+    <div className={`chart-dark ${expanded ? 'h-[60vh] min-h-96 w-full' : 'h-80 w-full'}`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={chartData}
@@ -83,7 +107,12 @@ function PayrollHistoryChart({
             tick={{ fontSize: expanded ? 13 : 11 }}
             interval={0}
           />
-          <Tooltip formatter={(value) => [formatCurrency(Number(value)), 'Net pay']} />
+          <Tooltip
+            formatter={(value) => [formatCurrency(Number(value)), 'Net pay']}
+            contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+            labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+            itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+          />
           <Bar dataKey="netPay" name="Net pay" fill="#2563eb" radius={[0, 4, 4, 0]} barSize={24} />
         </BarChart>
       </ResponsiveContainer>
@@ -96,6 +125,7 @@ export default function PayrollDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
 
   useEffect(() => {
     fetch('/api/payroll/dashboard')
@@ -111,33 +141,44 @@ export default function PayrollDashboard() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const updateTime = () => setCurrentTime(Date.now());
+    updateTime();
+    const intervalId = window.setInterval(updateTime, 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
   const metric = (value: string | number) => loading ? 'Loading...' : error ? '—' : value;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Payroll Dashboard</h1>
-        <p className="text-gray-600">Manage employees, attendance, and payroll runs.</p>
+        <h1 className="font-display text-3xl font-semibold text-chalk">Payroll Dashboard</h1>
+        <p className="text-mist">Manage employees, attendance, and payroll runs.</p>
       </div>
 
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Employees</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{metric(data?.totalEmployees ?? '—')}</p>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Total Employees</p>
+          <p className="text-2xl font-bold text-chalk mt-1">{metric(data?.totalEmployees ?? '—')}</p>
         </div>
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Present Today</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{metric(data?.presentToday ?? '—')}</p>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Present Today</p>
+          <p className="text-2xl font-bold text-chalk mt-1">{metric(data?.presentToday ?? '—')}</p>
         </div>
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Open Runs</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{metric(data?.openRuns ?? '—')}</p>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Net Pay (Latest Processed Run)</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">
+        <Link
+          href="/payroll/payroll"
+          className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur transition-colors hover:border-cyan-300/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+        >
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Runs needing attention</p>
+          <p className="text-2xl font-bold text-chalk mt-1">{metric(data?.openRuns ?? '—')}</p>
+          <span className="mt-1 block text-xs font-medium text-cyan-300">Open payroll runs</span>
+        </Link>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Net Pay (Latest Processed Run)</p>
+          <p className="text-2xl font-bold text-chalk mt-1">
             {loading || error
               ? metric('—')
               : data?.latestRun?.netPay !== null && data?.latestRun
@@ -145,43 +186,94 @@ export default function PayrollDashboard() {
                 : '—'}
           </p>
           {!loading && !error && data?.latestRun && (
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-mist mt-1">
               {data.latestRun.netPay === null
                 ? 'Payroll details not computed'
                 : `${new Date(data.latestRun.periodStart).toLocaleDateString()} – ${new Date(data.latestRun.periodEnd).toLocaleDateString()}`}
             </p>
           )}
+          {!loading && !error && !data?.latestRun && (
+            <p className="text-xs text-mist mt-1">No processed payroll yet</p>
+          )}
         </div>
       </div>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-6 shadow">
+      {!loading && !error && data?.activeRuns.length ? (
+        <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-chalk">Payroll runs to finish</h2>
+              <p className="text-sm text-mist">
+                {data.openRuns} {data.openRuns === 1 ? 'run needs' : 'runs need'} a next step.
+              </p>
+            </div>
+            <Link href="/payroll/payroll" className="btn-primary">
+              Review payroll runs
+            </Link>
+          </div>
+          <ul className="divide-y divide-white/10">
+            {data.activeRuns.map((run) => (
+              <li
+                key={run._id}
+                className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span className="font-medium text-chalk">
+                  {formatPeriod(run.periodStart, run.periodEnd)}
+                </span>
+                <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                  run.status === 'Review'
+                    ? 'bg-amber-300/15 text-amber-200'
+                    : 'bg-cyan-300/15 text-cyan-200'
+                }`}>
+                  {run.status === 'Review' ? 'Needs review' : 'Ready to compute'}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {data.openRuns > data.activeRuns.length && (
+            <p className="mt-3 text-sm text-mist">
+              Showing the {data.activeRuns.length} most recent runs.{' '}
+              <Link href="/payroll/payroll" className="font-medium text-cyan-300 underline underline-offset-2">
+                View all {data.openRuns} runs
+              </Link>
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
         <div className="mb-3 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Net Pay by Pay Period</h2>
-            <p className="text-sm text-gray-500">Latest 6 processed payroll runs</p>
+            <h2 className="text-lg font-semibold text-chalk">Net Pay by Pay Period</h2>
+            <p className="text-sm text-mist">Latest 6 processed payroll runs</p>
           </div>
-          <button
-            type="button"
-            className="btn-ghost px-3 py-2"
-            onClick={() => setHistoryExpanded(true)}
-            disabled={loading || Boolean(error) || !data?.payrollHistory.length}
-            aria-label="Enlarge net pay by pay period chart"
-            title="Enlarge chart"
-          >
-            <Maximize2 size={16} />
-            <span className="sr-only">Enlarge chart</span>
-          </button>
+          {!loading && !error && data?.payrollHistory.length ? (
+            <button
+              type="button"
+              className="btn-ghost px-3 py-2"
+              onClick={() => setHistoryExpanded(true)}
+              aria-label="Enlarge net pay by pay period chart"
+              title="Enlarge chart"
+            >
+              <Maximize2 size={16} />
+              <span className="sr-only">Enlarge chart</span>
+            </button>
+          ) : null}
         </div>
         {loading ? (
-          <p className="py-8 text-center text-sm text-gray-500">Loading payroll history...</p>
+          <p className="py-8 text-center text-sm text-mist">Loading payroll history...</p>
         ) : error ? (
-          <p className="py-8 text-center text-sm text-red-600" role="alert">{error}</p>
+          <p className="py-8 text-center text-sm text-red-400" role="alert">{error}</p>
         ) : data?.payrollHistory.length ? (
           <PayrollHistoryChart periods={data.payrollHistory} />
         ) : (
-          <p className="py-8 text-center text-sm text-gray-500">
-            No processed payroll runs to chart yet.
-          </p>
+          <div className="py-6 text-center">
+            <p className="text-sm font-medium text-chalk">No processed payroll yet.</p>
+            <p className="mt-1 text-sm text-mist">Net pay trends will appear after a run is processed.</p>
+            <Link href="/payroll/payroll" className="mt-3 inline-block text-sm font-medium text-cyan-300 underline underline-offset-2">
+              Open payroll runs
+            </Link>
+          </div>
         )}
       </section>
 
@@ -195,13 +287,13 @@ export default function PayrollDashboard() {
             if (event.target === event.currentTarget) setHistoryExpanded(false);
           }}
         >
-          <div className="w-full max-w-7xl rounded-lg bg-white p-6 shadow-xl">
+          <div className="w-full max-w-7xl rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 id="expanded-payroll-history-title" className="text-xl font-bold text-gray-900">
+                <h2 id="expanded-payroll-history-title" className="text-xl font-bold text-chalk">
                   Net Pay by Pay Period
                 </h2>
-                <p className="text-sm text-gray-500">Latest 6 processed payroll runs</p>
+                <p className="text-sm text-mist">Latest 6 processed payroll runs</p>
               </div>
               <button
                 type="button"
@@ -220,61 +312,74 @@ export default function PayrollDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <div className="bg-white rounded-lg shadow border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Recent Attendance</h2>
+          <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+            <h2 className="text-lg font-semibold text-chalk mb-4">Recent Attendance</h2>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
+              <table className="w-full text-sm text-left text-mist">
                 <thead>
-                  <tr className="border-b border-gray-200 bg-gray-50">
-                    <th className="px-4 py-3 font-semibold text-gray-500">Employee</th>
-                    <th className="px-4 py-3 font-semibold text-gray-500">Date</th>
-                    <th className="px-4 py-3 font-semibold text-gray-500">Time In</th>
-                    <th className="px-4 py-3 font-semibold text-gray-500">Time Out</th>
-                    <th className="px-4 py-3 font-semibold text-gray-500 text-right">Hours</th>
+                  <tr className="border-b border-white/10 bg-white/5">
+                    <th className="px-4 py-3 font-semibold text-mist">Employee</th>
+                    <th className="px-4 py-3 font-semibold text-mist">Date</th>
+                    <th className="px-4 py-3 font-semibold text-mist">Time In</th>
+                    <th className="px-4 py-3 font-semibold text-mist">Time Out</th>
+                    <th className="px-4 py-3 font-semibold text-mist text-right">Hours</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={5} className="px-4 py-3 text-center text-gray-500">Loading...</td></tr>
+                    <tr><td colSpan={5} className="px-4 py-3 text-center text-mist">Loading...</td></tr>
                   ) : error ? (
-                    <tr><td colSpan={5} className="px-4 py-3 text-center text-gray-500">Attendance is unavailable.</td></tr>
+                    <tr><td colSpan={5} className="px-4 py-3 text-center text-mist">Attendance is unavailable.</td></tr>
                   ) : data?.recentAttendance.length ? (
                     data.recentAttendance.map((record) => (
                       <tr key={record._id}>
-                        <td className="px-4 py-3 border-b border-gray-100">
+                        <td className="px-4 py-3 border-b border-white/10">
                           {record.employee
                             ? `${record.employee.firstname} ${record.employee.lastname}`
                             : 'Employee unavailable'}
                         </td>
-                        <td className="px-4 py-3 border-b border-gray-100">{new Date(record.workDate).toLocaleDateString()}</td>
-                        <td className="px-4 py-3 border-b border-gray-100">
+                        <td className="px-4 py-3 border-b border-white/10">{new Date(record.workDate).toLocaleDateString()}</td>
+                        <td className="px-4 py-3 border-b border-white/10">
                           {record.timeIn ? new Date(record.timeIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
                         </td>
-                        <td className="px-4 py-3 border-b border-gray-100">
+                        <td className="px-4 py-3 border-b border-white/10">
                           {record.timeOut ? new Date(record.timeOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
                         </td>
-                        <td className="px-4 py-3 border-b border-gray-100 text-right">{record.totalHours.toFixed(2)}</td>
+                        <td className="px-4 py-3 border-b border-white/10 text-right">
+                          {record.timeIn && !record.timeOut ? (
+                            <span className="whitespace-nowrap text-cyan-200">
+                              In progress · {currentTime === null
+                                ? 'Updating'
+                                : `${formatElapsedTime(record.timeIn, currentTime)} elapsed`}
+                            </span>
+                          ) : (
+                            `${record.totalHours.toFixed(2)} h`
+                          )}
+                        </td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={5} className="px-4 py-3 text-center text-gray-500">No attendance records yet.</td></tr>
+                    <tr><td colSpan={5} className="px-4 py-3 text-center text-mist">No attendance records yet.</td></tr>
                   )}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
-        <div className="bg-white rounded-lg shadow border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
+        <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <h2 className="text-lg font-semibold text-chalk mb-4">Quick Actions</h2>
           <div className="space-y-3">
-            <Link href="/payroll/employees" className="btn-primary w-full">
-              + Add Employee
+            <Link href="/payroll/payroll" className="btn-primary w-full">
+              {data?.openRuns ? 'Review payroll runs' : 'Process Payroll'}
             </Link>
             <Link href="/payroll/attendance" className="btn-ghost w-full">
               Record Attendance
             </Link>
-            <Link href="/payroll/payroll" className="btn-ghost w-full">
-              Process Payroll
+            <Link href="/payroll/tasks" className="btn-ghost w-full">
+              Output Tasks
+            </Link>
+            <Link href="/payroll/employees" className="btn-ghost w-full">
+              + Add Employee
             </Link>
             <Link href="/payroll/reports" className="btn-ghost w-full">
               Reports & Payslips

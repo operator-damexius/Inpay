@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import type { EmployeeBasePayMethod, EmployeePayMethod } from '@/lib/pay-methods';
 
 export interface IEmployeeShiftSchedule {
   days: number[];
@@ -12,8 +13,11 @@ export interface IEmployee extends Document {
   lastname: string;
   shift: string;
   shiftSchedule?: IEmployeeShiftSchedule;
-  payMethod: 'time' | 'points';
+  payMethod: EmployeePayMethod;
   ratePerDay: number;
+  hourlyRate: number;
+  commissionRate: number;
+  hybridBasePayMethod: EmployeeBasePayMethod;
   dateHired?: Date;
   isActive: boolean;
   createdAt: Date;
@@ -35,8 +39,11 @@ const EmployeeSchema = new Schema<IEmployee>({
   lastname: { type: String, required: true, trim: true },
   shift: { type: String, required: true, default: '1st' },
   shiftSchedule: { type: ShiftScheduleSchema, default: undefined },
-  payMethod: { type: String, enum: ['time', 'points'], default: 'time' },
+  payMethod: { type: String, enum: ['time', 'hourly', 'points', 'task', 'piece', 'commission', 'hybrid'], default: 'time' },
   ratePerDay: { type: Number, required: true, default: 0 },
+  hourlyRate: { type: Number, required: true, default: 0, min: 0 },
+  commissionRate: { type: Number, required: true, default: 0, min: 0, max: 100 },
+  hybridBasePayMethod: { type: String, enum: ['time', 'hourly'], default: 'time' },
   dateHired: { type: Date },
   isActive: { type: Boolean, default: true },
   createdAt: { type: Date, default: Date.now },
@@ -46,7 +53,10 @@ const existingEmployeeModel = mongoose.models.Employee;
 if (
   existingEmployeeModel &&
   (!existingEmployeeModel.schema.path('payMethod') ||
-    !existingEmployeeModel.schema.path('shiftSchedule'))
+    !existingEmployeeModel.schema.path('shiftSchedule') ||
+    !existingEmployeeModel.schema.path('hourlyRate') ||
+    !existingEmployeeModel.schema.path('commissionRate') ||
+    !existingEmployeeModel.schema.path('hybridBasePayMethod'))
 ) {
   delete mongoose.models.Employee;
 }

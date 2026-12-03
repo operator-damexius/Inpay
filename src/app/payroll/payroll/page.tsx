@@ -62,8 +62,11 @@ export default function PayrollPage() {
     }
   };
 
-  const compute = async (id: string) => {
-    if (!confirm('Compute payroll for all employees in this period?')) return;
+  const compute = async (id: string, isRecompute = false) => {
+    const message = isRecompute
+      ? 'Recompute payroll for all employees in this period? Existing review details will be replaced.'
+      : 'Compute payroll for all employees in this period?';
+    if (!confirm(message)) return;
     setError('');
     setComputingId(id);
     try {
@@ -232,9 +235,16 @@ export default function PayrollPage() {
                             Review payslips
                           </a>
                           <button
+                            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 text-xs"
+                            onClick={() => compute(r._id, true)}
+                            disabled={computingId !== '' || approvingId !== '' || deletingId !== ''}
+                          >
+                            <Play size={14} /> {computingId === r._id ? 'Recomputing...' : 'Recompute'}
+                          </button>
+                          <button
                             className="btn-primary text-xs"
                             onClick={() => approve(r._id)}
-                            disabled={approvingId === r._id || deletingId !== ''}
+                            disabled={approvingId === r._id || computingId !== '' || deletingId !== ''}
                           >
                             {approvingId === r._id ? 'Approving…' : 'Approve & lock'}
                           </button>
@@ -252,7 +262,7 @@ export default function PayrollPage() {
                           <button
                             className="btn-ghost border-red-300 bg-white text-red-700 hover:bg-red-50 focus:ring-red-400 text-xs"
                             onClick={() => deleteRun(r)}
-                            disabled={deletingId !== ''}
+                            disabled={deletingId !== '' || computingId !== ''}
                           >
                             <Trash2 size={14} /> {deletingId === r._id ? 'Deleting...' : 'Delete'}
                           </button>

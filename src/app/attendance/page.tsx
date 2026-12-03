@@ -1,9 +1,8 @@
 'use client';
 
-import Image from 'next/image';
-import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LogIn, LogOut, RefreshCw, KeyRound } from 'lucide-react';
+import EmployeePortalShell from '@/components/EmployeePortalShell';
 
 type Config = {
   businessName: string;
@@ -307,35 +306,24 @@ export default function AttendancePage() {
     : 'Inpay';
 
   return (
-    <div className="min-h-screen bg-ink-900 text-chalk">
-      <header className="border-b border-white/10 bg-ink-800">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Image src="/inpay-logo.png" alt="Inpay logo" width={40} height={40} className="h-10 w-10 rounded-lg" />
-            <div>
-              <p className="text-lg font-bold leading-tight text-chalk">{attendanceBusinessName}</p>
-              <p className="text-xs text-mist">Employee attendance</p>
-            </div>
-          </div>
-          <Link href="/employee/tasks" className="text-sm font-semibold text-mint hover:underline">
-            Submit task
-          </Link>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
-        <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <h1 className="font-display text-3xl font-semibold text-chalk">Time In / Time Out</h1>
-          <p className="mt-1 text-sm text-mist">
+    <EmployeePortalShell
+      businessName={attendanceBusinessName}
+      sectionLabel="Employee attendance"
+      actionHref="/employee/tasks"
+      actionLabel="Submit task"
+    >
+        <section className="rounded-2xl border border-signal/20 bg-ink-800 p-6 shadow-2xl shadow-black/30 sm:p-8">
+          <h1 className="font-display text-3xl font-semibold text-chalk sm:text-4xl">Time In / Time Out</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-mist">
             Enter your employee ID and 4-digit PIN to record your own attendance.
           </p>
 
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-semibold text-mist mb-1" htmlFor="employee-no">Employee ID number</label>
+              <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="employee-no">Employee ID number</label>
               <input
                 id="employee-no"
-                className="kiosk-input"
+                className="kiosk-input min-h-12 border-white/25 placeholder:text-mist/80"
                 value={employeeNo}
                 onChange={(event) => setEmployeeNo(event.target.value)}
                 placeholder="e.g. EMP-001"
@@ -344,10 +332,10 @@ export default function AttendancePage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-mist mb-1" htmlFor="employee-pin">4-digit PIN</label>
+              <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="employee-pin">4-digit PIN</label>
               <input
                 id="employee-pin"
-                className="kiosk-input"
+                className="kiosk-input min-h-12 border-white/25 placeholder:text-mist/80"
                 type="password"
                 inputMode="numeric"
                 pattern="[0-9]{4}"
@@ -361,7 +349,7 @@ export default function AttendancePage() {
           </div>
 
           {openSince && (
-            <div className="mt-4 rounded-xl border border-signal/40 bg-signal/10 p-3 text-sm text-signal">
+            <div role="status" className="mt-4 rounded-xl border border-signal/40 bg-signal/10 p-3 text-sm leading-6 text-signal">
               You are currently clocked in since <strong>{fmtDateTime(openSince)}</strong>. Tap Time Out when you finish your shift.
             </div>
           )}
@@ -371,7 +359,7 @@ export default function AttendancePage() {
           <div className="mt-5">
             <button
               type="button"
-              className="cta-primary w-full justify-center py-4 text-lg"
+              className="cta-primary min-h-16 w-full justify-center py-4 text-lg"
               disabled={busy || !credentialsValid || checkingStatus}
               onClick={() => void clock()}
             >
@@ -383,23 +371,32 @@ export default function AttendancePage() {
                     ? <><LogIn size={22} /> Time In</>
                     : <><LogOut size={22} /> Time Out</>}
             </button>
-            <p className="mt-2 text-center text-xs text-mist">
+            <p className="mt-2 text-center text-sm leading-5 text-mist">
               One tap is enough — the system knows whether you are starting or ending your shift.
             </p>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-white/10 pt-4">
-            <button type="button" className="text-sm text-signal hover:underline" onClick={() => void viewRecords()} disabled={busy || !credentialsValid}>
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-signal transition-colors hover:bg-white/5 hover:text-chalk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-ink-800 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => void viewRecords()}
+              disabled={busy || !credentialsValid}
+            >
               View my recent attendance
             </button>
-            <button type="button" className="text-sm text-mist hover:underline" onClick={() => { setShowPinForm((value) => !value); setPinStatus(''); }}>
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-mist transition-colors hover:bg-white/5 hover:text-chalk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-ink-800"
+              onClick={() => { setShowPinForm((value) => !value); setPinStatus(''); }}
+            >
               Change my PIN
             </button>
           </div>
         </section>
 
         {result && (
-          <section className="rounded-2xl border border-green-500/30 bg-green-500/10 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <section className="rounded-2xl border border-green-500/30 bg-green-500/10 p-6 shadow-2xl shadow-black/30 sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-green-300">
@@ -465,10 +462,15 @@ export default function AttendancePage() {
         )}
 
         {visibleRecords.length > 0 && (
-          <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
+          <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 sm:p-8">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-chalk">My recent attendance</h2>
-              <button type="button" className="flex items-center gap-1 text-xs text-mist hover:underline" onClick={() => void viewRecords()} disabled={busy || !credentialsValid}>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm text-mist transition-colors hover:bg-white/5 hover:text-chalk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-ink-800 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void viewRecords()}
+                disabled={busy || !credentialsValid}
+              >
                 <RefreshCw size={14} /> Refresh
               </button>
             </div>
@@ -507,9 +509,9 @@ export default function AttendancePage() {
           </section>
         )}
 
-        <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <h2 className="text-lg font-semibold text-chalk">Leave and attendance requests</h2>
-          <p className="mt-1 text-sm text-mist">
+        <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 sm:p-8">
+          <h2 className="text-xl font-semibold text-chalk">Leave and attendance requests</h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-mist">
             Send a request to your manager. Approval records a decision only; it does not change attendance records or paid hours.
           </p>
           {requestError && <p role="alert" className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{requestError}</p>}
@@ -518,55 +520,55 @@ export default function AttendancePage() {
           <form onSubmit={sendAttendanceRequest} className="mt-4 space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-semibold text-mist mb-1" htmlFor="request-kind">Request type</label>
-                <select id="request-kind" className="kiosk-input" value={requestKind} onChange={(event) => setRequestKind(event.target.value as 'leave' | 'correction')}>
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="request-kind">Request type</label>
+                <select id="request-kind" className="kiosk-input min-h-12 border-white/25" value={requestKind} onChange={(event) => setRequestKind(event.target.value as 'leave' | 'correction')}>
                   <option className="bg-ink-800 text-chalk" value="leave">Leave</option>
                   <option className="bg-ink-800 text-chalk" value="correction">Attendance correction</option>
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-mist mb-1" htmlFor="request-pin">Confirm your 4-digit PIN</label>
-                <input id="request-pin" className="kiosk-input" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" value={requestPin} onChange={(event) => setRequestPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="request-pin">Confirm your 4-digit PIN</label>
+                <input id="request-pin" className="kiosk-input min-h-12 border-white/25" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" value={requestPin} onChange={(event) => setRequestPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
               </div>
               {requestKind === 'leave' ? (
                 <>
                   <div>
-                    <label className="block text-sm font-semibold text-mist mb-1" htmlFor="leave-start-date">First day</label>
-                    <input id="leave-start-date" className="kiosk-input" type="date" value={leaveStartDate} onChange={(event) => setLeaveStartDate(event.target.value)} required />
+                    <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="leave-start-date">First day</label>
+                    <input id="leave-start-date" className="kiosk-input min-h-12 border-white/25" type="date" value={leaveStartDate} onChange={(event) => setLeaveStartDate(event.target.value)} required />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-mist mb-1" htmlFor="leave-end-date">Last day</label>
-                    <input id="leave-end-date" className="kiosk-input" type="date" value={leaveEndDate} onChange={(event) => setLeaveEndDate(event.target.value)} required />
+                    <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="leave-end-date">Last day</label>
+                    <input id="leave-end-date" className="kiosk-input min-h-12 border-white/25" type="date" value={leaveEndDate} onChange={(event) => setLeaveEndDate(event.target.value)} required />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-sm font-semibold text-mist mb-1" htmlFor="correction-date">Work date</label>
-                    <input id="correction-date" className="kiosk-input" type="date" value={correctionDate} onChange={(event) => setCorrectionDate(event.target.value)} required />
+                    <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="correction-date">Work date</label>
+                    <input id="correction-date" className="kiosk-input min-h-12 border-white/25" type="date" value={correctionDate} onChange={(event) => setCorrectionDate(event.target.value)} required />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-sm font-semibold text-mist mb-1" htmlFor="correction-time-in">Correct time in</label>
-                      <input id="correction-time-in" className="kiosk-input" type="time" value={correctionTimeIn} onChange={(event) => setCorrectionTimeIn(event.target.value)} />
+                      <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="correction-time-in">Correct time in</label>
+                      <input id="correction-time-in" className="kiosk-input min-h-12 border-white/25" type="time" value={correctionTimeIn} onChange={(event) => setCorrectionTimeIn(event.target.value)} />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-mist mb-1" htmlFor="correction-time-out">Correct time out</label>
-                      <input id="correction-time-out" className="kiosk-input" type="time" value={correctionTimeOut} onChange={(event) => setCorrectionTimeOut(event.target.value)} />
+                      <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="correction-time-out">Correct time out</label>
+                      <input id="correction-time-out" className="kiosk-input min-h-12 border-white/25" type="time" value={correctionTimeOut} onChange={(event) => setCorrectionTimeOut(event.target.value)} />
                     </div>
                   </div>
                 </>
               )}
             </div>
             <div>
-              <label className="block text-sm font-semibold text-mist mb-1" htmlFor="request-reason">Reason</label>
-              <textarea id="request-reason" className="kiosk-input min-h-24" minLength={5} maxLength={500} value={requestReason} onChange={(event) => setRequestReason(event.target.value)} required />
+              <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="request-reason">Reason</label>
+              <textarea id="request-reason" className="kiosk-input min-h-28 border-white/25" minLength={5} maxLength={500} value={requestReason} onChange={(event) => setRequestReason(event.target.value)} required />
             </div>
             <div className="flex flex-wrap gap-3">
-              <button type="submit" className="cta-primary" disabled={requestBusy || !/^\d{4}$/.test(requestPin) || (requestKind === 'correction' && !correctionTimeIn && !correctionTimeOut)}>
+              <button type="submit" className="cta-primary min-h-12" disabled={requestBusy || !/^\d{4}$/.test(requestPin) || (requestKind === 'correction' && !correctionTimeIn && !correctionTimeOut)}>
                 {requestBusy ? 'Sending…' : 'Send request'}
               </button>
-              <button type="button" className="rounded-md border border-white/20 px-4 py-2 text-sm text-chalk hover:bg-white/5" onClick={() => void loadMyRequests()} disabled={requestBusy || !/^\d{4}$/.test(requestPin)}>
+              <button type="button" className="min-h-12 rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-chalk transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-ink-800 disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void loadMyRequests()} disabled={requestBusy || !/^\d{4}$/.test(requestPin)}>
                 View my requests
               </button>
             </div>
@@ -595,23 +597,23 @@ export default function AttendancePage() {
         </section>
 
         {showPinForm && (
-          <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-chalk">
+          <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 sm:p-8">
+            <h2 className="flex items-center gap-2 text-xl font-semibold text-chalk">
               <KeyRound size={18} /> Change my PIN
             </h2>
             <p className="mt-1 text-sm text-mist">Enter your current PIN and a new 4-digit PIN.</p>
             <form onSubmit={changePin} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <label className="block text-sm font-semibold text-mist mb-1" htmlFor="current-pin">Current PIN</label>
-                <input id="current-pin" className="kiosk-input" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="current-pin">Current PIN</label>
+                <input id="current-pin" className="kiosk-input min-h-12 border-white/25" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-mist mb-1" htmlFor="new-pin">New PIN</label>
-                <input id="new-pin" className="kiosk-input" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="new-pin">New PIN</label>
+                <input id="new-pin" className="kiosk-input min-h-12 border-white/25" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-mist mb-1" htmlFor="confirm-pin">Confirm new PIN</label>
-                <input id="confirm-pin" className="kiosk-input" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="confirm-pin">Confirm new PIN</label>
+                <input id="confirm-pin" className="kiosk-input min-h-12 border-white/25" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
               </div>
               <div className="sm:col-span-3">
                 <button type="submit" className="cta-primary w-full sm:w-auto" disabled={busy || !credentialsValid}>Update PIN</button>
@@ -620,10 +622,9 @@ export default function AttendancePage() {
           </section>
         )}
 
-        <p className="text-center text-xs text-mist">
+        <p className="text-center text-sm leading-6 text-mist">
           Only your own attendance is shown here. Keep your PIN private and never share it with anyone.
         </p>
-      </main>
-    </div>
+    </EmployeePortalShell>
   );
 }

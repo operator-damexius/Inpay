@@ -376,7 +376,10 @@ export default function PayrollDashboard() {
               Record Attendance
             </Link>
             <Link href="/payroll/tasks" className="btn-ghost w-full">
-              Output Tasks
+              Paid Tasks
+            </Link>
+            <Link href="/payroll/commission-sales" className="btn-ghost w-full">
+              Commission Sales
             </Link>
             <Link href="/payroll/employees" className="btn-ghost w-full">
               + Add Employee

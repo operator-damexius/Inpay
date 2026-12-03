@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { EMPLOYEE_PAY_METHODS } from '@/lib/pay-methods';
+
+const employeePayMethodSchema = z.enum(EMPLOYEE_PAY_METHODS);
 
 const employeeSummarySchema = z.object({
   _id: z.string().optional(),
@@ -14,8 +17,11 @@ export const employeeDataSheetSchema = z.object({
   firstname: z.string(),
   lastname: z.string(),
   shift: z.string(),
-  payMethod: z.enum(['time', 'points']).optional(),
+  payMethod: employeePayMethodSchema.optional(),
   ratePerDay: z.number(),
+  hourlyRate: z.number().optional(),
+  commissionRate: z.number().optional(),
+  hybridBasePayMethod: z.enum(['time', 'hourly']).optional(),
   dateHired: z.string().nullable().optional(),
   isActive: z.boolean(),
   hasAttendancePin: z.boolean().optional(),
@@ -40,7 +46,15 @@ export const payrollDataSheetSchema = z.object({
   pointPay: z.number().optional(),
   pointsEarned: z.number().optional(),
   pointValue: z.number().optional(),
-  payMethod: z.enum(['time', 'points']).optional(),
+  taskPay: z.number().optional(),
+  piecePay: z.number().optional(),
+  pieceUnits: z.number().optional(),
+  commissionPay: z.number().optional(),
+  commissionableSales: z.number().optional(),
+  commissionRate: z.number().optional(),
+  taskCount: z.number().optional(),
+  hybridBasePayMethod: z.enum(['time', 'hourly']).optional(),
+  payMethod: employeePayMethodSchema.optional(),
   grossPay: z.number(),
   sssDeduction: z.number(),
   sssEmployerContribution: z.number().optional(),

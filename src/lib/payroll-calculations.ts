@@ -2,6 +2,8 @@ export interface PayrollCalculationInput {
   totalHours: number;
   overtimeHours: number;
   ratePerDay: number;
+  hourlyRate?: number;
+  basePayMethod?: 'daily' | 'hourly';
   hoursPerDay: number;
   overtimeEnabled: boolean;
   overtimeMultiplier: number;
@@ -11,6 +13,9 @@ export interface PayrollCalculationInput {
   thirteenthRate: number;
   pointsEarned?: number;
   pointValue?: number;
+  taskPay?: number;
+  piecePay?: number;
+  commissionPay?: number;
 }
 
 export interface PayrollCalculation {
@@ -23,6 +28,10 @@ export interface PayrollCalculation {
   pointsEarned: number;
   pointValue: number;
   pointPay: number;
+  taskPay: number;
+  piecePay: number;
+  commissionPay: number;
+  basicPay: number;
   grossPay: number;
   sssDeduction: number;
   thirteenthAccrual: number;
@@ -119,16 +128,24 @@ export function calculateMonthlyContribution(input: MonthlyContributionInput): M
 export function calculatePayroll(input: PayrollCalculationInput): PayrollCalculation {
   const pointsEarned = input.pointsEarned ?? 0;
   const pointValue = input.pointValue ?? 0;
+  const hourlyRateInput = input.hourlyRate ?? 0;
+  const taskPayInput = input.taskPay ?? 0;
+  const piecePayInput = input.piecePay ?? 0;
+  const commissionPayInput = input.commissionPay ?? 0;
   const values = [
     input.totalHours,
     input.overtimeHours,
     input.ratePerDay,
+    hourlyRateInput,
     input.hoursPerDay,
     input.overtimeMultiplier,
     input.sssRate,
     input.thirteenthRate,
     pointsEarned,
     pointValue,
+    taskPayInput,
+    piecePayInput,
+    commissionPayInput,
   ];
   if (
     values.some((value) => !Number.isFinite(value) || value < 0) ||
@@ -139,23 +156,31 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
   ) {
     throw new RangeError('Payroll calculation values are invalid.');
   }
+  const basePayMethod = input.basePayMethod ?? 'daily';
+  if (basePayMethod === 'hourly' && input.totalHours > 0 && hourlyRateInput <= 0) {
+    throw new RangeError('A positive hourly rate is required for hourly payroll.');
+  }
 
   const overtimeHours = Math.min(input.overtimeHours, input.totalHours);
-  const baseHoursPaid = input.overtimeEnabled
-    ? input.totalHours - overtimeHours
-    : input.totalHours;
-  const hourlyRate = input.ratePerDay / input.hoursPerDay;
+  const baseHoursPaid = input.totalHours - overtimeHours;
+  const hourlyRate = basePayMethod === 'hourly'
+    ? hourlyRateInput
+    : input.ratePerDay / input.hoursPerDay;
   const regularPay = roundMoney(baseHoursPaid * hourlyRate);
   const overtimePay = input.overtimeEnabled
     ? roundMoney(overtimeHours * hourlyRate * input.overtimeMultiplier)
     : 0;
   const pointPay = roundMoney(pointsEarned * pointValue);
-  const grossPay = roundMoney(regularPay + overtimePay + pointPay);
+  const taskPay = roundMoney(taskPayInput);
+  const piecePay = roundMoney(piecePayInput);
+  const commissionPay = roundMoney(commissionPayInput);
+  const basicPay = roundMoney(regularPay + pointPay + taskPay + piecePay + commissionPay);
+  const grossPay = roundMoney(basicPay + overtimePay);
   const sssDeduction = input.sssEnabled
     ? roundMoney(grossPay * input.sssRate)
     : 0;
   const thirteenthAccrual = input.thirteenthEnabled
-    ? roundMoney((regularPay + pointPay) * input.thirteenthRate)
+    ? roundMoney(basicPay * input.thirteenthRate)
     : 0;
 
   return {
@@ -168,6 +193,10 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
     pointsEarned,
     pointValue,
     pointPay,
+    taskPay,
+    piecePay,
+    commissionPay,
+    basicPay,
     grossPay,
     sssDeduction,
     thirteenthAccrual,

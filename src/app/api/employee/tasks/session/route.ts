@@ -6,6 +6,7 @@ import { ApiError, withErrorHandler } from '@/lib/api-handler';
 import { isSameOriginRequest } from '@/lib/admin-auth';
 import { verifyKioskCredentials } from '@/lib/attendance-auth';
 import { getPointTaskEmployee } from '@/lib/point-task-employee';
+import { supportsAnyTaskPayment } from '@/lib/pay-methods';
 import {
   createEmployeeTaskSession,
   EMPLOYEE_TASK_SESSION_COOKIE,
@@ -38,8 +39,8 @@ export const POST = withErrorHandler(async (request: Request) => {
   if (!verifiedEmployee) throw new ApiError(INVALID_CREDENTIALS, 401);
 
   const employee = await Employee.findById(verifiedEmployee._id).select('payMethod');
-  if (!employee || employee.payMethod !== 'points') {
-    throw new ApiError('Task submissions are available only to point-based employees.', 403);
+  if (!employee || !supportsAnyTaskPayment(employee.payMethod)) {
+    throw new ApiError('Task submissions are available only to employees with a task-based pay method.', 403);
   }
   const credential = await AttendancePin.findOne({ employee: employee._id }).select('pinHash');
   if (!credential) throw new ApiError(INVALID_CREDENTIALS, 401);

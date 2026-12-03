@@ -95,6 +95,7 @@ export default function Navbar({ showSettingsSections = false }: { showSettingsS
             <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#business-settings">Business</Link>
             <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#fiscal-settings">Fiscal</Link>
             <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#payroll-settings">Payroll</Link>
+            <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#pay-method-setup">Pay methods</Link>
             <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#access-settings">Access</Link>
             <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#team-access">Team</Link>
             <Link className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-mist hover:bg-white/5" href="/settings#data-settings">Data &amp; backups</Link>

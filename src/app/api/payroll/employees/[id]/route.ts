@@ -4,10 +4,12 @@ import Attendance from '@/models/Attendance';
 import EmployeeAccount from '@/models/EmployeeAccount';
 import PayrollDetail from '@/models/PayrollDetail';
 import PointTask from '@/models/PointTask';
+import CommissionSale from '@/models/CommissionSale';
 import AttendancePin from '@/models/AttendancePin';
 import mongoose from 'mongoose';
 import { connectToDatabase } from '@/lib/mongoose';
 import { ApiError, withErrorHandler } from '@/lib/api-handler';
+import { parseEmployeePaySettings } from '@/lib/employee-pay-settings';
 
 export const PUT = withErrorHandler(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
@@ -15,7 +17,9 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
     throw new ApiError('Invalid employee.', 400);
   }
   await connectToDatabase();
-  const existingEmployee = await Employee.findById(id).select('payMethod');
+  const existingEmployee = await Employee.findById(id).select(
+    'payMethod ratePerDay hourlyRate commissionRate hybridBasePayMethod'
+  );
   if (!existingEmployee) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
@@ -27,23 +31,25 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
   const firstname = typeof body.firstname === 'string' ? body.firstname.trim() : '';
   const lastname = typeof body.lastname === 'string' ? body.lastname.trim() : '';
   const shift = typeof body.shift === 'string' ? body.shift.trim() : '';
-  const payMethod = body.payMethod === undefined ? existingEmployee.payMethod : body.payMethod;
-  const ratePerDay = payMethod === 'points' ? 0 : Number(body.ratePerDay);
   if (!employeeNo || !firstname || !lastname || !shift) {
     throw new ApiError('Employee number, name, and shift are required.', 400);
   }
-  if (payMethod !== 'time' && payMethod !== 'points') {
-    throw new ApiError('Choose time-based or point-based pay.', 400);
-  }
-  if (payMethod === 'time' && (!Number.isFinite(ratePerDay) || ratePerDay <= 0)) {
-    throw new ApiError('Enter a positive daily rate.', 400);
-  }
+  const paySettings = parseEmployeePaySettings(body as Record<string, unknown>, {
+    payMethod: existingEmployee.payMethod,
+    ratePerDay: existingEmployee.ratePerDay,
+    hourlyRate: existingEmployee.hourlyRate,
+    commissionRate: existingEmployee.commissionRate,
+    hybridBasePayMethod: existingEmployee.hybridBasePayMethod,
+  });
   if (await Employee.exists({ employeeNo, _id: { $ne: id } })) {
     throw new ApiError('An employee with this number already exists.', 409);
   }
-  if (payMethod !== existingEmployee.payMethod && await PointTask.exists({ employee: id })) {
+  if (
+    paySettings.payMethod !== existingEmployee.payMethod &&
+    (await PointTask.exists({ employee: id }) || await CommissionSale.exists({ employee: id }))
+  ) {
     throw new ApiError(
-      'An employee with output task history cannot change pay method.',
+      'An employee with task or commission history cannot change pay method.',
       409
     );
   }
@@ -53,8 +59,11 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
     firstname: string;
     lastname: string;
     shift: string;
-    payMethod: 'time' | 'points';
+    payMethod: typeof paySettings.payMethod;
     ratePerDay: number;
+    hourlyRate: number;
+    commissionRate: number;
+    hybridBasePayMethod: typeof paySettings.hybridBasePayMethod;
     isActive: boolean;
     dateHired?: Date | null;
   } = {
@@ -62,8 +71,7 @@ export const PUT = withErrorHandler(async (req: Request, { params }: { params: P
     firstname,
     lastname,
     shift,
-    payMethod,
-    ratePerDay,
+    ...paySettings,
     isActive: body.isActive !== false,
   };
   if ('dateHired' in body) {
@@ -99,13 +107,14 @@ export const DELETE = withErrorHandler(async (req: Request, { params }: { params
         throw new ApiError('Employee not found.', 404);
       }
 
-      const [hasAttendance, hasPayrollDetails, hasAccount, hasPointTasks] = await Promise.all([
+      const [hasAttendance, hasPayrollDetails, hasAccount, hasPointTasks, hasCommissionSales] = await Promise.all([
         Attendance.exists({ employee: id }).session(session),
         PayrollDetail.exists({ employee: id }).session(session),
         EmployeeAccount.exists({ employee: id }).session(session),
         PointTask.exists({ employee: id }).session(session),
+        CommissionSale.exists({ employee: id }).session(session),
       ]);
-      if (hasAttendance || hasPayrollDetails || hasAccount || hasPointTasks) {
+      if (hasAttendance || hasPayrollDetails || hasAccount || hasPointTasks || hasCommissionSales) {
         throw new ApiError(
           'This employee has attendance, payroll, account, or task history. Deactivate the employee instead of deleting it.',
           409

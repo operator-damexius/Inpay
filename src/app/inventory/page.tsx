@@ -47,7 +47,14 @@ type DashboardActivity = {
 type InventorySummary = {
   totalItems: number;
   lowStock: number;
-  lowStockItems: Array<{ _id: string; sku: string; name: string; stockOnHand: number; reorderLevel: number }>;
+  lowStockItems: Array<{
+    _id: string;
+    sku: string;
+    name: string;
+    stockOnHand: number;
+    reorderLevel: number;
+    unitCode: string;
+  }>;
   totalStockValue: number;
   pendingTransfers: number;
   recentActivity: DashboardActivity[];
@@ -87,7 +94,7 @@ function LocationTreemapCell({
   return (
     <g>
       <title>
-        {`${name}: ${formatCurrency(stockValue)} · ${itemCount} items`}
+        {`${name}: ${formatCurrency(stockValue)} · ${itemCount} item types`}
       </title>
       <rect x={x} y={y} width={width} height={height} fill={fill} stroke="#fff" strokeWidth={3} />
       {width > 65 && height > 28 && (
@@ -102,7 +109,7 @@ function LocationTreemapCell({
           </text>
           {height > 76 && (
             <text x={x + 10} y={y + 62} fill="#fff" fontSize={11}>
-              {itemCount} items
+              {itemCount} item types
             </text>
           )}
         </>
@@ -141,7 +148,7 @@ function LocationStockTable({ locations }: { locations: LocationStock[] }) {
       <table className="min-w-full text-sm text-mist">
         <caption className="sr-only">Stock value and item types by location</caption>
         <thead>
-          <tr className="border-b border-white/10 text-left text-xs uppercase text-mist">
+          <tr className="border-b border-white/10 text-left text-xs font-semibold text-mist">
             <th className="py-2 pr-4">Location</th>
             <th className="px-4 py-2 text-right">Item types</th>
             <th className="py-2 pl-4 text-right">Stock value</th>
@@ -250,8 +257,13 @@ export default function InventoryDashboard() {
             .filter((item) => item.reorderLevel > 0 && item.stockOnHand <= item.reorderLevel)
             .sort((a, b) => a.stockOnHand - b.stockOnHand)
             .slice(0, 5)
-            .map(({ _id, sku, name, stockOnHand, reorderLevel }) => ({
-              _id, sku, name, stockOnHand, reorderLevel,
+            .map(({ _id, sku, name, stockOnHand, reorderLevel, unit }) => ({
+              _id,
+              sku,
+              name,
+              stockOnHand,
+              reorderLevel,
+              unitCode: unit?.code || 'units',
             })),
           totalStockValue: items.reduce((total, item) => total + item.price * item.stockOnHand, 0),
           pendingTransfers: transfers.filter((transfer) => transfer.status === 'Pending').length,
@@ -346,37 +358,38 @@ export default function InventoryDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-4">
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-chalk">Inventory Dashboard</h1>
-          <p className="text-mist">Manage items, stock, transfers, and purchasing.</p>
+          <h1 className="font-display text-3xl font-semibold text-chalk">Inventory</h1>
+          <p className="text-mist">Track stock, movement, and purchasing across your locations.</p>
         </div>
-        <nav aria-label="Primary inventory actions" className="flex flex-wrap gap-2">
-          <Link href="/inventory/items" className="btn-primary">+ Add item</Link>
-          <Link href="/inventory/adjustments" className="btn-ghost">Adjust stock</Link>
-          <Link href="/inventory/stocktakes" className="btn-ghost">Start a cycle count</Link>
+        <nav aria-label="Primary inventory actions" className="flex flex-wrap gap-2 lg:justify-end">
+          <Link href="/inventory/stock" className="btn-primary min-h-11">View stock</Link>
+          <Link href="/inventory/items" className="btn-ghost min-h-11">Add item</Link>
+          <Link href="/inventory/adjustments" className="btn-ghost min-h-11">Adjust stock</Link>
+          <Link href="/inventory/stocktakes" className="btn-ghost min-h-11">Start a cycle count</Link>
         </nav>
-      </div>
+      </header>
 
       {loadError && <p className="text-red-400" role="alert">Could not load dashboard data: {loadError}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Item types</p>
+          <p className="text-sm font-medium text-mist">Item types</p>
           <p className="text-2xl font-bold text-chalk mt-1">{metric(summary?.totalItems ?? 0)}</p>
         </div>
         <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Items at reorder level</p>
+          <p className="text-sm font-medium text-mist">Items at reorder level</p>
           <p className={`mt-1 text-2xl font-bold ${lowStockTone}`}>{metric(summary?.lowStock ?? 0)}</p>
         </div>
         <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Total Stock Value</p>
+          <p className="text-sm font-medium text-mist">Total stock value</p>
           <p className="text-2xl font-bold text-chalk mt-1">
             {loading ? 'Loading...' : loadError || !summary ? '—' : formatCurrency(summary.totalStockValue)}
           </p>
         </div>
         <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <p className="text-xs font-semibold text-mist uppercase tracking-wider">Pending Transfers</p>
+          <p className="text-sm font-medium text-mist">Pending transfers</p>
           <p className="text-2xl font-bold text-chalk mt-1">{metric(summary?.pendingTransfers ?? 0)}</p>
         </div>
       </div>
@@ -396,10 +409,10 @@ export default function InventoryDashboard() {
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
-              <Link href="/inventory/stock" className="btn-ghost px-3 py-2 text-sm">
+              <Link href="/inventory/stock" className="btn-ghost min-h-11 px-3 text-sm">
                 Review stock
               </Link>
-              <Link href="/inventory/stocktakes" className="btn-primary px-3 py-2 text-sm">
+              <Link href="/inventory/stocktakes" className="btn-primary min-h-11 px-3 text-sm">
                 Start a count
               </Link>
             </div>
@@ -409,7 +422,7 @@ export default function InventoryDashboard() {
               <li key={item._id} className="flex min-w-0 items-center justify-between gap-3 border-t border-amber-200/15 pt-2 text-sm">
                 <span className="truncate text-amber-50">{item.sku} · {item.name}</span>
                 <span className="shrink-0 text-amber-100/75">
-                  {item.stockOnHand} on hand / {item.reorderLevel} reorder
+                  {item.stockOnHand} {item.unitCode} on hand / reorder at {item.reorderLevel} {item.unitCode}
                 </span>
               </li>
             ))}
@@ -420,7 +433,7 @@ export default function InventoryDashboard() {
       <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
         <div className="mb-3 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-chalk">Stock Value by Location</h2>
+            <h2 className="font-display text-lg font-semibold text-chalk">Stock value by location</h2>
             <p className="text-sm text-mist">
               {locationStock.length > 1
                 ? 'Tile size represents stock value. A table below lists exact totals.'
@@ -433,7 +446,7 @@ export default function InventoryDashboard() {
             <button
               ref={locationExpandButtonRef}
               type="button"
-              className="btn-ghost px-3 py-2"
+              className="btn-ghost min-h-11 min-w-11 justify-center px-3 py-2"
               onClick={() => setLocationExpanded(true)}
               disabled={locationLoading || Boolean(locationError)}
               aria-label="Enlarge stock value by location"
@@ -478,15 +491,15 @@ export default function InventoryDashboard() {
           <div className="max-h-[95vh] w-full max-w-7xl overflow-y-auto rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 id="expanded-location-treemap-title" className="text-xl font-bold text-chalk">
-                  Stock Value by Location
+                <h2 id="expanded-location-treemap-title" className="font-display text-xl font-bold text-chalk">
+                  Stock value by location
                 </h2>
-                <p className="text-sm text-mist">Hover over a tile for its stock value and item count.</p>
+                <p className="text-sm text-mist">Use the table for exact stock values and item types.</p>
               </div>
               <button
                 ref={locationCloseButtonRef}
                 type="button"
-                className="btn-ghost px-3 py-2"
+                className="btn-ghost min-h-11 min-w-11 justify-center px-3 py-2"
                 onClick={() => setLocationExpanded(false)}
                 aria-label="Close enlarged location treemap"
                 title="Close"
@@ -504,8 +517,8 @@ export default function InventoryDashboard() {
         <div className="lg:col-span-2">
           <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-chalk">Recent Stock Activity</h2>
-              <Link href="/inventory/adjustments" className="text-sm text-signal hover:text-signal/80">
+              <h2 className="font-display text-lg font-semibold text-chalk">Recent stock activity</h2>
+              <Link href="/inventory/adjustments" className="btn-ghost min-h-11 px-3 text-sm">
                 Manage adjustments
               </Link>
             </div>
@@ -520,8 +533,8 @@ export default function InventoryDashboard() {
                   Activity appears after stock is adjusted, purchased, or transferred.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Link href="/inventory/items" className="btn-ghost">Add an item</Link>
-                  <Link href="/inventory/purchasing" className="btn-ghost">Open purchasing</Link>
+                  <Link href="/inventory/items" className="btn-ghost min-h-11">Add an item</Link>
+                  <Link href="/inventory/purchasing" className="btn-ghost min-h-11">Open purchasing</Link>
                 </div>
               </div>
             ) : (
@@ -552,26 +565,25 @@ export default function InventoryDashboard() {
           </div>
         </div>
         <div className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <h2 className="mb-4 text-lg font-semibold text-chalk">More inventory tools</h2>
+          <h2 className="mb-4 font-display text-lg font-semibold text-chalk">More inventory tools</h2>
           <div className="space-y-4">
             <section aria-labelledby="stock-workflows-heading">
-              <h3 id="stock-workflows-heading" className="mb-2 text-xs font-semibold uppercase tracking-wide text-mist">
+              <h3 id="stock-workflows-heading" className="mb-2 text-sm font-medium text-mist">
                 Stock workflows
               </h3>
               <div className="space-y-2">
-                <Link href="/inventory/stock" className="btn-ghost w-full">Stock status</Link>
-                <Link href="/inventory/transfers" className="btn-ghost w-full">Transfers</Link>
-                <Link href="/inventory/purchasing" className="btn-ghost w-full">Purchasing</Link>
+                <Link href="/inventory/transfers" className="btn-ghost min-h-11 w-full justify-start">Transfers</Link>
+                <Link href="/inventory/purchasing" className="btn-ghost min-h-11 w-full justify-start">Purchasing</Link>
               </div>
             </section>
             <section aria-labelledby="catalog-setup-heading">
-              <h3 id="catalog-setup-heading" className="mb-2 text-xs font-semibold uppercase tracking-wide text-mist">
+              <h3 id="catalog-setup-heading" className="mb-2 text-sm font-medium text-mist">
                 Catalog setup
               </h3>
               <div className="space-y-2">
-                <Link href="/inventory/categories" className="btn-ghost w-full">Categories</Link>
-                <Link href="/inventory/units" className="btn-ghost w-full">Units</Link>
-                <Link href="/inventory/locations" className="btn-ghost w-full">Locations</Link>
+                <Link href="/inventory/categories" className="btn-ghost min-h-11 w-full justify-start">Categories</Link>
+                <Link href="/inventory/units" className="btn-ghost min-h-11 w-full justify-start">Units</Link>
+                <Link href="/inventory/locations" className="btn-ghost min-h-11 w-full justify-start">Locations</Link>
               </div>
             </section>
           </div>

@@ -43,6 +43,10 @@ describe('calculatePayroll', () => {
       pointsEarned: 0,
       pointValue: 0,
       pointPay: 0,
+      taskPay: 0,
+      piecePay: 0,
+      commissionPay: 0,
+      basicPay: 800,
       grossPay: 1060,
       sssDeduction: 47.7,
       thirteenthAccrual: 66.67,
@@ -50,16 +54,18 @@ describe('calculatePayroll', () => {
     });
   });
 
-  it('pays overtime hours at the base rate when the overtime premium is disabled', () => {
+  it('does not pay overtime hours when the overtime premium is disabled', () => {
     const result = calculatePayroll({
       ...defaultSettings,
-      totalHours: 10,
-      overtimeHours: 2,
+      ratePerDay: 500,
+      totalHours: 16.16,
+      overtimeHours: 8.16,
       overtimeEnabled: false,
     });
 
-    expect(result.baseHoursPaid).toBe(10);
-    expect(result.regularPay).toBe(1000);
+    expect(result.baseHoursPaid).toBe(8);
+    expect(result.hourlyRate).toBe(62.5);
+    expect(result.regularPay).toBe(500);
     expect(result.overtimePay).toBe(0);
   });
 
@@ -87,6 +93,41 @@ describe('calculatePayroll', () => {
     expect(result.grossPay).toBe(300);
     expect(result.thirteenthAccrual).toBe(25);
     expect(result.netPay).toBe(286.5);
+  });
+
+  it('calculates direct hourly base pay using the configured overtime rule', () => {
+    const result = calculatePayroll({
+      ...defaultSettings,
+      basePayMethod: 'hourly',
+      hourlyRate: 100,
+      totalHours: 10,
+      overtimeHours: 2,
+      overtimeEnabled: false,
+    });
+
+    expect(result.hourlyRate).toBe(100);
+    expect(result.regularPay).toBe(800);
+    expect(result.overtimePay).toBe(0);
+    expect(result.grossPay).toBe(800);
+  });
+
+  it('includes approved task, piece-rate, and commission earnings in basic pay', () => {
+    const result = calculatePayroll({
+      ...defaultSettings,
+      totalHours: 0,
+      overtimeHours: 0,
+      ratePerDay: 0,
+      taskPay: 50,
+      piecePay: 75,
+      commissionPay: 125,
+    });
+
+    expect(result.taskPay).toBe(50);
+    expect(result.piecePay).toBe(75);
+    expect(result.commissionPay).toBe(125);
+    expect(result.basicPay).toBe(250);
+    expect(result.grossPay).toBe(250);
+    expect(result.thirteenthAccrual).toBeCloseTo(250 / 12);
   });
 
   it('keeps 13th-month accrual separate from net pay and honors disabled deductions', () => {

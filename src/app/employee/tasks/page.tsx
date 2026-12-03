@@ -2,14 +2,15 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { Check, LogOut, RefreshCw, Send } from 'lucide-react';
+import EmployeePortalShell from '@/components/EmployeePortalShell';
 import {
   EMPLOYEE_TASK_SESSION_MAX_AGE_SECONDS,
   EMPLOYEE_TASK_SESSION_REFRESH_INTERVAL_SECONDS,
   EMPLOYEE_TASK_SESSION_WARNING_SECONDS,
 } from '@/lib/employee-task-session-policy';
 import { useBusinessName } from '@/hooks/use-business-name';
+import type { PointTaskPaymentType } from '@/lib/pay-methods';
 
 type Employee = {
   _id: string;
@@ -24,7 +25,11 @@ type PointTask = {
   _id: string;
   title: string;
   instructions?: string;
+  paymentType: PointTaskPaymentType;
   points: number;
+  fixedPay: number;
+  unitRate: number;
+  units?: number;
   status: TaskStatus;
   employeeNote?: string;
   reviewNote?: string;
@@ -42,7 +47,7 @@ const taskStatusGuidance: Record<TaskStatus, string> = {
   Assigned: 'Ready to submit for review.',
   Submitted: 'Submitted and waiting for manager review.',
   Rejected: 'Update your submission, then send it for review again.',
-  Approved: 'Approved. Points will be included in a future payroll run.',
+  Approved: 'Approved. Earnings will be included in a future payroll run.',
 };
 
 const taskStatusStyles: Record<TaskStatus, string> = {
@@ -83,6 +88,10 @@ function isTaskList(value: unknown): value is PointTask[] {
     return typeof task._id === 'string' &&
       typeof task.title === 'string' &&
       typeof task.points === 'number' &&
+      ['points', 'fixed', 'piece'].includes(String(task.paymentType)) &&
+      typeof task.fixedPay === 'number' &&
+      typeof task.unitRate === 'number' &&
+      (task.units === undefined || typeof task.units === 'number') &&
       ['Assigned', 'Submitted', 'Rejected', 'Approved'].includes(String(task.status)) &&
       (task.instructions === undefined || typeof task.instructions === 'string') &&
       (task.employeeNote === undefined || typeof task.employeeNote === 'string') &&
@@ -98,6 +107,7 @@ export default function EmployeeTasksPage() {
   const [employeeNo, setEmployeeNo] = useState('');
   const [pin, setPin] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [submittedUnits, setSubmittedUnits] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [refreshingTasks, setRefreshingTasks] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
@@ -194,11 +204,15 @@ export default function EmployeeTasksPage() {
       const response = await fetch(`/api/employee/tasks/${task._id}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ note: notes[task._id] || '' }),
+        body: JSON.stringify({
+          note: notes[task._id] || '',
+          ...(task.paymentType === 'piece' ? { units: Number(submittedUnits[task._id]) } : {}),
+        }),
       });
       if (!response.ok) throw new Error(await responseError(response, 'Could not submit this task.'));
       await loadTasks();
       setNotes((current) => ({ ...current, [task._id]: '' }));
+      setSubmittedUnits((current) => ({ ...current, [task._id]: '' }));
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Could not submit this task.');
     } finally {
@@ -210,6 +224,7 @@ export default function EmployeeTasksPage() {
     setEmployee(null);
     setTasks([]);
     setNotes({});
+    setSubmittedUnits({});
     setEmployeeNo('');
     setPin('');
     setIdleWarning(false);
@@ -328,24 +343,16 @@ export default function EmployeeTasksPage() {
     };
   }, [employee, signOut]);
 
-  return (
-    <div className="min-h-screen bg-ink-900 text-chalk">
-      <header className="border-b border-white/10 bg-ink-800">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Image src="/inpay-logo.png" alt="Inpay logo" width={40} height={40} className="h-10 w-10 rounded-lg" />
-            <div>
-              <p className="text-lg font-bold leading-tight">Inpay</p>
-              <p className="max-w-48 truncate text-xs text-mist" role={businessNameError ? 'status' : undefined}>
-                {businessNameError ? 'Company name unavailable' : businessName && businessName.toLowerCase() !== 'inpay' ? businessName : 'Output task submissions'}
-              </p>
-            </div>
-          </div>
-          <Link className="text-sm text-mint hover:underline" href="/attendance">Attendance</Link>
-        </div>
-      </header>
+  const taskBusinessName = businessName && businessName.toLowerCase() !== 'inpay' ? businessName : 'Inpay';
 
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+  return (
+    <EmployeePortalShell
+      businessName={taskBusinessName}
+      businessNameError={Boolean(businessNameError)}
+      sectionLabel="Employee tasks"
+      actionHref="/attendance"
+      actionLabel="Attendance"
+    >
         {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-400/40 bg-red-950/40 p-3 text-sm text-red-200">
             <p>{error}</p>
@@ -381,18 +388,25 @@ export default function EmployeeTasksPage() {
         )}
 
         {!employee ? (
-          <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl">
-            <h1 className="font-display text-3xl font-semibold">Sign in to view your tasks</h1>
-            <p className="mt-2 text-sm text-mist">
-              Use your employee ID and 4-digit Attendance PIN. Completed tasks are reviewed before their points enter payroll.
+          <section className="w-full rounded-2xl border border-signal/20 bg-ink-800 p-6 shadow-2xl shadow-black/30 sm:p-8">
+            <h1 className="font-display text-3xl font-semibold leading-tight sm:text-4xl">Sign in to view your tasks</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-mist">
+              Use your employee ID and 4-digit Attendance PIN to access assigned work. Earnings enter payroll after manager approval.
             </p>
+            <div role="group" aria-label="Task review flow" className="mt-6 flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-signal/30 bg-signal/10 px-3 py-1.5 text-xs font-semibold text-signal">Assigned</span>
+              <span aria-hidden="true" className="hidden text-mist/70 sm:inline">→</span>
+              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-chalk">Submit</span>
+              <span aria-hidden="true" className="hidden text-mist/70 sm:inline">→</span>
+              <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-100">Review</span>
+            </div>
             <form onSubmit={signIn} className="mt-6 space-y-4">
               <div>
-                <label className="mb-1 block text-sm font-semibold text-mist" htmlFor="task-employee-no">Employee ID</label>
-                <p id="task-employee-no-help" className="mb-1 text-xs text-mist">For example, EMP-001.</p>
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="task-employee-no">Employee ID</label>
+                <p id="task-employee-no-help" className="mb-1.5 text-sm text-mist">For example, EMP-001.</p>
                 <input
                   id="task-employee-no"
-                  className="kiosk-input min-h-11"
+                  className="kiosk-input min-h-12 border-white/25 placeholder:text-mist/80"
                   value={employeeNo}
                   onChange={(event) => setEmployeeNo(event.target.value)}
                   maxLength={50}
@@ -403,13 +417,13 @@ export default function EmployeeTasksPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-semibold text-mist" htmlFor="task-employee-pin">4-digit attendance PIN</label>
-                <p id="task-employee-pin-help" className="mb-1 text-xs text-mist">
+                <label className="mb-1.5 block text-sm font-semibold text-mist" htmlFor="task-employee-pin">4-digit attendance PIN</label>
+                <p id="task-employee-pin-help" className="mb-1.5 text-sm leading-5 text-mist">
                   Use your Attendance PIN. Need to change it? <Link className="text-mint underline underline-offset-2" href="/attendance">Open Attendance</Link>.
                 </p>
                 <input
                   id="task-employee-pin"
-                  className="kiosk-input min-h-11"
+                  className="kiosk-input min-h-12 border-white/25"
                   type="password"
                   inputMode="numeric"
                   pattern="[0-9]{4}"
@@ -421,14 +435,14 @@ export default function EmployeeTasksPage() {
                   required
                 />
               </div>
-              <button type="submit" className="btn-primary min-h-11 w-full" disabled={loading || !sessionReady}>
+              <button type="submit" className="btn-primary min-h-12 w-full" disabled={loading || !sessionReady}>
                 {loading ? 'Signing in…' : sessionReady ? 'Sign in' : 'Preparing sign-in…'}
               </button>
             </form>
           </section>
         ) : (
           <>
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-ink-800/90 p-6">
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-ink-800/90 p-6 sm:p-8">
               <div>
                 <p className="text-sm text-mist">Signed in as</p>
                 <h1 className="font-display text-2xl font-semibold">
@@ -458,15 +472,26 @@ export default function EmployeeTasksPage() {
                   No tasks are assigned right now. If you expected a task, ask your manager. Refresh to check for new assignments.
                 </p>
               ) : tasks.map((task) => (
-                <article key={task._id} className="rounded-2xl border border-white/10 bg-ink-800/90 p-5">
+                <article key={task._id} className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 sm:p-8">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h2 className="font-display text-lg font-semibold">{task.title}</h2>
                         {task.instructions && <p className="mt-1 text-sm text-mist">{task.instructions}</p>}
                       </div>
                       <div className="rounded-lg bg-white/5 px-3 py-2 text-right">
-                        <p className="text-xs text-mist">Points</p>
-                        <p className="font-semibold text-mint">{task.points.toFixed(2)}</p>
+                      <p className="text-xs text-mist">
+                        {task.paymentType === 'points' ? 'Points' : task.paymentType === 'fixed' ? 'Per task' : 'Per unit'}
+                      </p>
+                      <p className="font-semibold text-mint">
+                        {task.paymentType === 'points'
+                          ? task.points.toFixed(2)
+                          : task.paymentType === 'fixed'
+                            ? `₱${task.fixedPay.toFixed(2)}`
+                            : `₱${task.unitRate.toFixed(2)}`}
+                      </p>
+                      {task.paymentType === 'piece' && task.units !== undefined && (
+                        <p className="text-xs text-mist">{task.units.toFixed(2)} units submitted</p>
+                      )}
                       </div>
                     </div>
                     <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -479,22 +504,44 @@ export default function EmployeeTasksPage() {
                     {task.reviewNote && <p className="mt-2 text-sm text-amber-200">Manager note: {task.reviewNote}</p>}
                     {(task.status === 'Assigned' || task.status === 'Rejected') && (
                       <div className="mt-4 space-y-3">
+                        {task.paymentType === 'piece' && (
+                          <div>
+                            <label className="mb-1.5 block text-sm text-mist" htmlFor={`task-units-${task._id}`}>
+                              Completed quantity
+                            </label>
+                            <input
+                              id={`task-units-${task._id}`}
+                              className="kiosk-input min-h-12 border-white/25"
+                              type="number"
+                              min="0.01"
+                              max="1000000"
+                              step="0.01"
+                              value={submittedUnits[task._id] ?? (task.units ? String(task.units) : '')}
+                              onChange={(event) => setSubmittedUnits((current) => ({
+                                ...current,
+                                [task._id]: event.target.value,
+                              }))}
+                              required
+                            />
+                          </div>
+                        )}
                         <label className="block text-sm text-mist" htmlFor={`task-note-${task._id}`}>
                           Completion note (optional)
                         </label>
                         <textarea
                           id={`task-note-${task._id}`}
-                          className="kiosk-input min-h-20"
+                          className="kiosk-input min-h-28 border-white/25 placeholder:text-mist/80"
                           value={notes[task._id] || ''}
                           onChange={(event) => setNotes((current) => ({
                             ...current,
                             [task._id]: event.target.value,
                           }))}
                           maxLength={500}
+                          placeholder="Add context for your manager (optional)"
                         />
                         <button
                           type="button"
-                          className="btn-primary min-h-11"
+                          className="btn-primary min-h-12"
                           onClick={() => void submitTask(task)}
                           disabled={busyTaskId === task._id}
                         >
@@ -512,7 +559,6 @@ export default function EmployeeTasksPage() {
             </section>
           </>
         )}
-      </main>
-    </div>
+    </EmployeePortalShell>
   );
 }

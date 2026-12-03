@@ -102,19 +102,19 @@ export default function TeamAccessSettings() {
   };
 
   return (
-    <section id="team-access" className="scroll-mt-32 space-y-5 rounded-lg border border-gray-200 bg-white p-6 shadow">
+    <section id="team-access" className="scroll-mt-32 space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div>
-        <h2 className="text-lg font-semibold text-gray-900">Team access and activity</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Team access and activity</h2>
+        <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
           Give managers separate accounts. Payroll and inventory access are restricted by role;
           employee PIN access remains limited to attendance and assigned tasks.
         </p>
       </div>
 
-      {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {message && <p role="status" className="text-sm text-green-700">{message}</p>}
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {message && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
 
-      <form onSubmit={createAccount} className="grid gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form onSubmit={createAccount} className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label className="label" htmlFor="staff-username">Username</label>
           <input
@@ -160,14 +160,14 @@ export default function TeamAccessSettings() {
             <option value="inventoryManager">Inventory manager</option>
           </select>
         </div>
-        <div className="flex items-end">
-          <button type="submit" className="btn-primary w-full" disabled={saving}>
+        <div className="flex justify-end sm:col-span-2 lg:col-span-4">
+          <button type="submit" className="btn-primary w-full sm:w-auto" disabled={saving}>
             {saving ? 'Creating…' : 'Create manager account'}
           </button>
         </div>
       </form>
 
-      <div className="overflow-x-auto border-t border-gray-200 pt-4">
+      <div className="overflow-x-auto border-t border-slate-200 pt-4">
         <h3 className="mb-3 font-medium text-gray-900">Manager accounts</h3>
         <table className="table">
           <thead>
@@ -182,7 +182,14 @@ export default function TeamAccessSettings() {
               <tr key={account._id}>
                 <td>{account.username}</td>
                 <td>{account.role === 'payrollManager' ? 'Payroll manager' : 'Inventory manager'}</td>
-                <td>{account.isActive ? 'Active' : 'Disabled'}</td>
+                <td>
+                  <span className={account.isActive
+                    ? 'inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800'
+                    : 'inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700'}
+                  >
+                    {account.isActive ? 'Active' : 'Disabled'}
+                  </span>
+                </td>
                 <td className="text-right">
                   <button
                     type="button"
@@ -198,7 +205,7 @@ export default function TeamAccessSettings() {
         </table>
       </div>
 
-      <div className="overflow-x-auto border-t border-gray-200 pt-4">
+      <div className="overflow-x-auto border-t border-slate-200 pt-4">
         <h3 className="mb-3 font-medium text-gray-900">Recent sensitive changes</h3>
         <table className="table">
           <thead>

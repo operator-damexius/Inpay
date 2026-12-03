@@ -2,13 +2,21 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { Check, Plus, RotateCcw, X } from 'lucide-react';
+import {
+  EMPLOYEE_PAY_METHODS,
+  POINT_TASK_PAYMENT_TYPES,
+  getEmployeePayMethodLabel,
+  supportsTaskPayment,
+  type EmployeePayMethod,
+  type PointTaskPaymentType,
+} from '@/lib/pay-methods';
 
 type Employee = {
   _id: string;
   employeeNo: string;
   firstname: string;
   lastname: string;
-  payMethod?: 'time' | 'points';
+  payMethod: EmployeePayMethod;
   isActive: boolean;
 };
 
@@ -20,7 +28,11 @@ type PointTask = {
   employee: EmployeeSummary | null;
   title: string;
   instructions?: string;
+  paymentType: PointTaskPaymentType;
   points: number;
+  fixedPay: number;
+  unitRate: number;
+  units?: number;
   status: TaskStatus;
   employeeNote?: string;
   reviewNote?: string;
@@ -41,7 +53,8 @@ const isEmployee = (value: unknown): value is Employee =>
   'lastname' in value &&
   typeof value.lastname === 'string' &&
   'payMethod' in value &&
-  (value.payMethod === 'time' || value.payMethod === 'points') &&
+  typeof value.payMethod === 'string' &&
+  (EMPLOYEE_PAY_METHODS as readonly string[]).includes(value.payMethod) &&
   'isActive' in value &&
   typeof value.isActive === 'boolean';
 
@@ -64,6 +77,11 @@ const isPointTask = (value: unknown): value is PointTask => {
     (task.employee === null || isEmployeeSummary(task.employee)) &&
     typeof task.title === 'string' &&
     typeof task.points === 'number' &&
+    typeof task.paymentType === 'string' &&
+    (POINT_TASK_PAYMENT_TYPES as readonly string[]).includes(task.paymentType) &&
+    typeof task.fixedPay === 'number' &&
+    typeof task.unitRate === 'number' &&
+    (task.units === undefined || typeof task.units === 'number') &&
     ['Assigned', 'Submitted', 'Rejected', 'Approved'].includes(String(task.status)) &&
     typeof task.createdAt === 'string' &&
     (task.instructions === undefined || typeof task.instructions === 'string') &&
@@ -106,7 +124,15 @@ export default function PointTasksPage() {
   const [saving, setSaving] = useState(false);
   const [actingId, setActingId] = useState('');
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ employeeId: '', title: '', instructions: '', points: '' });
+  const [form, setForm] = useState({
+    employeeId: '',
+    title: '',
+    instructions: '',
+    paymentType: 'points' as PointTaskPaymentType,
+    points: '',
+    fixedPay: '',
+    unitRate: '',
+  });
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
   const loadData = async () => {
@@ -154,13 +180,15 @@ export default function PointTasksPage() {
         body: JSON.stringify({
           ...form,
           points: Number(form.points),
+          fixedPay: Number(form.fixedPay),
+          unitRate: Number(form.unitRate),
         }),
       });
       if (!response.ok) throw new Error(await responseError(response, 'Could not assign task.'));
       const taskData: unknown = await response.json();
       if (!isPointTask(taskData)) throw new Error('The saved task has an unexpected format.');
       setTasks((current) => [taskData, ...current]);
-      setForm({ employeeId: '', title: '', instructions: '', points: '' });
+      setForm({ employeeId: '', title: '', instructions: '', paymentType: 'points', points: '', fixedPay: '', unitRate: '' });
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not assign task.');
     } finally {
@@ -189,25 +217,53 @@ export default function PointTasksPage() {
     }
   };
 
-  const pointEmployees = employees.filter((employee) => employee.isActive && employee.payMethod === 'points');
+  const eligibleEmployees = employees.filter((employee) =>
+    employee.isActive && supportsTaskPayment(employee.payMethod, form.paymentType)
+  );
+  const taskReward = (task: PointTask) => {
+    if (task.paymentType === 'points') return `${task.points.toFixed(2)} points`;
+    if (task.paymentType === 'fixed') return `₱${task.fixedPay.toFixed(2)} per task`;
+    return `₱${task.unitRate.toFixed(2)} per unit`;
+  };
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="font-display text-2xl font-bold text-chalk">Output tasks</h1>
+        <h1 className="font-display text-2xl font-bold text-chalk">Paid tasks</h1>
         <p className="mt-1 text-sm text-mist">
-          Assign point values, review employee submissions, and approve completed work for payroll.
+          Set task or unit rates, review submissions, and approve completed work for payroll.
         </p>
       </header>
 
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <section className="rounded-2xl border border-white/10 bg-ink-800/90 p-6 shadow-xl">
-        <h2 className="font-display text-lg font-semibold text-chalk">Assign a task</h2>
-        {pointEmployees.length === 0 ? (
-          <p className="mt-3 text-sm text-mist">Add an active employee with the Output points pay method first.</p>
+        <h2 className="font-display text-lg font-semibold text-chalk">Assign paid work</h2>
+        {eligibleEmployees.length === 0 ? (
+          <p className="mt-3 text-sm text-mist">Add an active employee who supports this payment type first.</p>
         ) : (
           <form onSubmit={assignTask} className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="label text-chalk" htmlFor="point-task-payment-type">Payment type</label>
+              <select
+                id="point-task-payment-type"
+                className="input"
+                value={form.paymentType}
+                onChange={(event) => {
+                  const paymentType = event.target.value as PointTaskPaymentType;
+                  const employeeId = employees.some((employee) =>
+                    employee._id === form.employeeId &&
+                    employee.isActive &&
+                    supportsTaskPayment(employee.payMethod, paymentType)
+                  ) ? form.employeeId : '';
+                  setForm({ ...form, paymentType, employeeId });
+                }}
+              >
+                <option value="points">Output points</option>
+                <option value="fixed">Fixed per task</option>
+                <option value="piece">Piece-rate</option>
+              </select>
+            </div>
             <div>
               <label className="label text-chalk" htmlFor="point-task-employee">Employee</label>
               <select
@@ -218,9 +274,9 @@ export default function PointTasksPage() {
                 required
               >
                 <option value="">Choose an employee</option>
-                {pointEmployees.map((employee) => (
+                {eligibleEmployees.map((employee) => (
                   <option key={employee._id} value={employee._id}>
-                    {employee.employeeNo} — {employee.firstname} {employee.lastname}
+                    {employee.employeeNo} — {employee.firstname} {employee.lastname} ({getEmployeePayMethodLabel(employee.payMethod)})
                   </option>
                 ))}
               </select>
@@ -236,20 +292,52 @@ export default function PointTasksPage() {
                 required
               />
             </div>
-            <div>
-              <label className="label text-chalk" htmlFor="point-task-points">Points</label>
-              <input
-                id="point-task-points"
-                className="input"
-                type="number"
-                min="0.01"
-                max="1000000"
-                step="0.01"
-                value={form.points}
-                onChange={(event) => setForm({ ...form, points: event.target.value })}
-                required
-              />
-            </div>
+            {form.paymentType === 'points' ? (
+              <div>
+                <label className="label text-chalk" htmlFor="point-task-points">Points</label>
+                <input
+                  id="point-task-points"
+                  className="input"
+                  type="number"
+                  min="0.01"
+                  max="1000000"
+                  step="0.01"
+                  value={form.points}
+                  onChange={(event) => setForm({ ...form, points: event.target.value })}
+                  required
+                />
+              </div>
+            ) : form.paymentType === 'fixed' ? (
+              <div>
+                <label className="label text-chalk" htmlFor="point-task-fixed-pay">Amount per task</label>
+                <input
+                  id="point-task-fixed-pay"
+                  className="input"
+                  type="number"
+                  min="0.01"
+                  max="100000000"
+                  step="0.01"
+                  value={form.fixedPay}
+                  onChange={(event) => setForm({ ...form, fixedPay: event.target.value })}
+                  required
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="label text-chalk" htmlFor="point-task-unit-rate">Rate per unit</label>
+                <input
+                  id="point-task-unit-rate"
+                  className="input"
+                  type="number"
+                  min="0.01"
+                  max="100000000"
+                  step="0.01"
+                  value={form.unitRate}
+                  onChange={(event) => setForm({ ...form, unitRate: event.target.value })}
+                  required
+                />
+              </div>
+            )}
             <div>
               <label className="label text-chalk" htmlFor="point-task-instructions">Instructions (optional)</label>
               <input
@@ -287,7 +375,7 @@ export default function PointTasksPage() {
                 <tr>
                   <th>Employee</th>
                   <th>Task</th>
-                  <th className="text-right">Points</th>
+                  <th className="text-right">Rate / units</th>
                   <th>Status</th>
                   <th>Submission / review</th>
                   <th>Review</th>
@@ -301,7 +389,12 @@ export default function PointTasksPage() {
                       <strong>{task.title}</strong>
                       {task.instructions && <p className="mt-1 max-w-xs text-xs text-gray-600">{task.instructions}</p>}
                     </td>
-                    <td className="text-right">{task.points.toFixed(2)}</td>
+                    <td className="text-right">
+                      {taskReward(task)}
+                      {task.paymentType === 'piece' && task.units !== undefined && (
+                        <p className="text-xs text-gray-600">{task.units.toFixed(2)} units submitted</p>
+                      )}
+                    </td>
                     <td>{task.status}</td>
                     <td className="max-w-xs text-sm">
                       {task.employeeNote && <p>Employee: {task.employeeNote}</p>}

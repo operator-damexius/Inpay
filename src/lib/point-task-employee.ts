@@ -6,6 +6,7 @@ import {
   employeeTaskSessionMatchesPin,
   getEmployeeTaskSession,
 } from '@/lib/employee-task-auth';
+import { supportsAnyTaskPayment, type EmployeePayMethod } from '@/lib/pay-methods';
 
 export interface PointTaskEmployee {
   _id: string;
@@ -26,10 +27,10 @@ export async function getPointTaskEmployee(request: Request): Promise<PointTaskE
       employeeNo: string;
       firstname: string;
       lastname: string;
-      payMethod: 'time' | 'points';
+      payMethod: EmployeePayMethod;
       isActive: boolean;
     }>();
-  if (!employee || !employee.isActive || employee.payMethod !== 'points') return null;
+  if (!employee || !employee.isActive || !supportsAnyTaskPayment(employee.payMethod)) return null;
 
   const credential = await AttendancePin.findOne({ employee: employee._id })
     .select('pinHash');

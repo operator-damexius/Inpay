@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import type { EmployeeBasePayMethod, EmployeePayMethod } from '@/lib/pay-methods';
 
 export interface IPayrollDetail extends Document {
   run: mongoose.Types.ObjectId;
@@ -8,7 +9,15 @@ export interface IPayrollDetail extends Document {
   pointPay: number;
   pointsEarned: number;
   pointValue: number;
-  payMethod: 'time' | 'points';
+  taskPay: number;
+  piecePay: number;
+  pieceUnits: number;
+  commissionPay: number;
+  commissionableSales: number;
+  commissionRate: number;
+  payMethod: EmployeePayMethod;
+  hybridBasePayMethod?: EmployeeBasePayMethod;
+  taskCount: number;
   sssDeduction: number;
   sssEmployerContribution: number;
   philHealthDeduction: number;
@@ -47,7 +56,15 @@ const PayrollDetailSchema = new Schema<IPayrollDetail>({
   pointPay: { type: Number, default: 0 },
   pointsEarned: { type: Number, default: 0 },
   pointValue: { type: Number, default: 0 },
-  payMethod: { type: String, enum: ['time', 'points'], default: 'time' },
+  taskPay: { type: Number, default: 0 },
+  piecePay: { type: Number, default: 0 },
+  pieceUnits: { type: Number, default: 0 },
+  commissionPay: { type: Number, default: 0 },
+  commissionableSales: { type: Number, default: 0 },
+  commissionRate: { type: Number, default: 0 },
+  payMethod: { type: String, enum: ['time', 'hourly', 'points', 'task', 'piece', 'commission', 'hybrid'], default: 'time' },
+  hybridBasePayMethod: { type: String, enum: ['time', 'hourly'] },
+  taskCount: { type: Number, default: 0 },
   sssDeduction: { type: Number, default: 0 },
   sssEmployerContribution: { type: Number, default: 0 },
   philHealthDeduction: { type: Number, default: 0 },
@@ -87,6 +104,14 @@ const payrollDetailPaths = [
   'pointPay',
   'pointsEarned',
   'payMethod',
+  'taskPay',
+  'piecePay',
+  'pieceUnits',
+  'commissionPay',
+  'commissionableSales',
+  'commissionRate',
+  'hybridBasePayMethod',
+  'taskCount',
   'sssEmployerContribution',
   'philHealthDeduction',
   'philHealthEmployerContribution',

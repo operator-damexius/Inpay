@@ -23,11 +23,28 @@ export const POST = withErrorHandler(async (
   const note = typeof values.note === 'string' ? values.note.trim() : '';
   if (note.length > 500) throw new ApiError('Notes must be 500 characters or fewer.', 400);
 
+  const assignedTask = await PointTask.findOne({
+    _id: id,
+    employee: employee._id,
+    status: { $in: ['Assigned', 'Rejected'] },
+    payrollRun: null,
+  }).select('paymentType status');
+  if (!assignedTask) throw new ApiError('This task is no longer available for submission.', 409);
+
+  let units: number | undefined;
+  if (assignedTask.paymentType === 'piece') {
+    units = Number(values.units);
+    if (!Number.isFinite(units) || units <= 0 || units > 1000000) {
+      throw new ApiError('Enter a quantity greater than zero and no more than 1,000,000.', 400);
+    }
+  }
+
   const task = await PointTask.findOneAndUpdate(
     {
       _id: id,
       employee: employee._id,
-      status: { $in: ['Assigned', 'Rejected'] },
+      status: assignedTask.status,
+      paymentType: assignedTask.paymentType,
       payrollRun: null,
     },
     {
@@ -35,8 +52,13 @@ export const POST = withErrorHandler(async (
         status: 'Submitted',
         employeeNote: note,
         submittedAt: new Date(),
+        ...(units !== undefined ? { units } : {}),
       },
-      $unset: { reviewNote: 1, reviewedAt: 1 },
+      $unset: {
+        reviewNote: 1,
+        reviewedAt: 1,
+        ...(units === undefined ? { units: 1 } : {}),
+      },
     },
     { new: true, runValidators: true }
   );

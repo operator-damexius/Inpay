@@ -4,6 +4,8 @@ import AttendancePin from '@/models/AttendancePin';
 import EmployeeAccount from '@/models/EmployeeAccount';
 import { connectToDatabase } from '@/lib/mongoose';
 import { ApiError, withErrorHandler } from '@/lib/api-handler';
+import { parseEmployeePaySettings } from '@/lib/employee-pay-settings';
+import { isEmployeePayMethod } from '@/lib/pay-methods';
 
 export const GET = withErrorHandler(async () => {
   await connectToDatabase();
@@ -15,7 +17,10 @@ export const GET = withErrorHandler(async () => {
   );
   return NextResponse.json(employees.map((employee) => ({
     ...employee,
-    payMethod: employee.payMethod === 'points' ? 'points' : 'time',
+    payMethod: isEmployeePayMethod(employee.payMethod) ? employee.payMethod : 'time',
+    hourlyRate: employee.hourlyRate ?? 0,
+    commissionRate: employee.commissionRate ?? 0,
+    hybridBasePayMethod: employee.hybridBasePayMethod ?? 'time',
     hasAttendancePin: pinnedIds.has(String(employee._id)),
   })));
 });
@@ -30,17 +35,10 @@ export const POST = withErrorHandler(async (req: Request) => {
   const firstname = typeof body?.firstname === 'string' ? body.firstname.trim() : '';
   const lastname = typeof body?.lastname === 'string' ? body.lastname.trim() : '';
   const shift = typeof body?.shift === 'string' ? body.shift.trim() : '1st';
-  const payMethod = body.payMethod === undefined ? 'time' : body.payMethod;
-  const ratePerDay = payMethod === 'points' ? 0 : Number(body?.ratePerDay);
   if (!employeeNo || !firstname || !lastname || !shift) {
     throw new ApiError('Employee number, name, and shift are required.', 400);
   }
-  if (payMethod !== 'time' && payMethod !== 'points') {
-    throw new ApiError('Choose time-based or point-based pay.', 400);
-  }
-  if (!Number.isFinite(ratePerDay) || ratePerDay <= 0) {
-    if (payMethod === 'time') throw new ApiError('Enter a positive daily rate.', 400);
-  }
+  const paySettings = parseEmployeePaySettings(body as Record<string, unknown>);
   if (await Employee.exists({ employeeNo })) {
     throw new ApiError('An employee with this number already exists.', 409);
   }
@@ -55,8 +53,7 @@ export const POST = withErrorHandler(async (req: Request) => {
     firstname,
     lastname,
     shift,
-    payMethod,
-    ratePerDay,
+    ...paySettings,
     dateHired,
     isActive: body.isActive !== false,
   });

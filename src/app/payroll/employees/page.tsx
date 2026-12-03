@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FileDown, Plus, Trash2, Edit3, KeyRound } from 'lucide-react';
 import { downloadDataSheetPdf } from '@/lib/datasheet-pdf';
 import { employeeDataSheetSchema, type EmployeeDataSheetRow } from '@/lib/data-sheet-types';
+import { getEmployeePayMethodLabel, type EmployeePayMethod } from '@/lib/pay-methods';
 
 type Employee = EmployeeDataSheetRow;
 
@@ -21,11 +22,33 @@ export default function EmployeesPage() {
     firstname: '',
     lastname: '',
     shift: '1st',
-    payMethod: 'time' as 'time' | 'points',
+    payMethod: 'time' as EmployeePayMethod,
     ratePerDay: '',
+    hourlyRate: '',
+    commissionRate: '',
+    hybridBasePayMethod: 'time' as 'time' | 'hourly',
     dateHired: '',
     isActive: true,
   });
+
+  const payRateSummary = (employee: Employee) => {
+    switch (employee.payMethod ?? 'time') {
+      case 'time':
+        return `₱${employee.ratePerDay.toFixed(2)} / day`;
+      case 'hourly':
+        return `₱${(employee.hourlyRate ?? 0).toFixed(2)} / hour`;
+      case 'commission':
+        return `${(employee.commissionRate ?? 0).toFixed(2)}% of approved net sales`;
+      case 'hybrid':
+        return employee.hybridBasePayMethod === 'hourly'
+          ? `₱${(employee.hourlyRate ?? 0).toFixed(2)} / hour + variable`
+          : `₱${employee.ratePerDay.toFixed(2)} / day + variable`;
+      case 'points':
+      case 'task':
+      case 'piece':
+        return 'Manager-set task rates';
+    }
+  };
 
   useEffect(() => {
     fetch('/api/payroll/employees')
@@ -46,8 +69,8 @@ export default function EmployeesPage() {
         { header: 'Employee No.', value: (employee) => employee.employeeNo },
         { header: 'Name', value: (employee) => `${employee.firstname} ${employee.lastname}` },
         { header: 'Shift', value: (employee) => employee.shift },
-        { header: 'Pay method', value: (employee) => employee.payMethod === 'points' ? 'Output points' : 'Time-based' },
-        { header: 'Rate / day', value: (employee) => employee.payMethod === 'points' ? '—' : `PHP ${employee.ratePerDay.toFixed(2)}` },
+        { header: 'Pay method', value: (employee) => getEmployeePayMethodLabel(employee.payMethod ?? 'time') },
+        { header: 'Rate', value: payRateSummary },
         { header: 'Date hired', value: (employee) => employee.dateHired ? new Date(employee.dateHired).toLocaleDateString('en-PH') : '—' },
         { header: 'Active', value: (employee) => employee.isActive ? 'Yes' : 'No' },
       ],
@@ -63,7 +86,15 @@ export default function EmployeesPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form,
-        ratePerDay: form.payMethod === 'time' ? parseFloat(form.ratePerDay) : 0,
+        ratePerDay: (
+          form.payMethod === 'time' ||
+          (form.payMethod === 'hybrid' && form.hybridBasePayMethod === 'time')
+        ) ? Number(form.ratePerDay) : 0,
+        hourlyRate: (
+          form.payMethod === 'hourly' ||
+          (form.payMethod === 'hybrid' && form.hybridBasePayMethod === 'hourly')
+        ) ? Number(form.hourlyRate) : 0,
+        commissionRate: Number(form.commissionRate) || 0,
         dateHired: form.dateHired || null,
       }),
     });
@@ -79,7 +110,7 @@ export default function EmployeesPage() {
       : [{ ...result, hasAttendancePin: false }, ...current]);
     setOpen(false);
     setEditingId('');
-    setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', payMethod: 'time', ratePerDay: '', dateHired: '', isActive: true });
+    setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', payMethod: 'time', ratePerDay: '', hourlyRate: '', commissionRate: '', hybridBasePayMethod: 'time', dateHired: '', isActive: true });
   };
 
   const deleteEmployee = async (id: string) => {
@@ -163,7 +194,7 @@ export default function EmployeesPage() {
             onClick={() => {
               setEditingId('');
               setError('');
-              setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', payMethod: 'time', ratePerDay: '', dateHired: '', isActive: true });
+              setForm({ employeeNo: '', firstname: '', lastname: '', shift: '1st', payMethod: 'time', ratePerDay: '', hourlyRate: '', commissionRate: '', hybridBasePayMethod: 'time', dateHired: '', isActive: true });
               setOpen(true);
             }}
           >
@@ -186,7 +217,7 @@ export default function EmployeesPage() {
               <th>Name</th>
               <th>Shift</th>
               <th>Pay method</th>
-              <th className="text-right">Rate/Day</th>
+              <th className="text-right">Rate</th>
               <th>Active</th>
               <th className="text-right">Actions</th>
             </tr>
@@ -197,8 +228,8 @@ export default function EmployeesPage() {
                 <td>{e.employeeNo}</td>
                 <td>{e.firstname} {e.lastname}</td>
                 <td>{e.shift}</td>
-                <td>{e.payMethod === 'points' ? 'Output points' : 'Time-based'}</td>
-                <td className="text-right">{e.payMethod === 'points' ? '—' : `₱${e.ratePerDay.toFixed(2)}`}</td>
+                <td>{getEmployeePayMethodLabel(e.payMethod ?? 'time')}</td>
+                <td className="text-right">{payRateSummary(e)}</td>
                 <td>
                   <span className={`badge ${e.isActive ? 'badge-ok' : 'badge-bad'}`}>
                     {e.isActive ? 'Yes' : 'No'}
@@ -219,6 +250,9 @@ export default function EmployeesPage() {
                         shift: e.shift,
                         payMethod: e.payMethod ?? 'time',
                         ratePerDay: String(e.ratePerDay),
+                        hourlyRate: String(e.hourlyRate ?? 0),
+                        commissionRate: String(e.commissionRate ?? 0),
+                        hybridBasePayMethod: e.hybridBasePayMethod ?? 'time',
                         dateHired: e.dateHired ? e.dateHired.slice(0, 10) : '',
                         isActive: e.isActive,
                       });
@@ -313,15 +347,38 @@ export default function EmployeesPage() {
                 id="employee-pay-method"
                 className="input"
                 value={form.payMethod}
-                onChange={(event) => setForm({ ...form, payMethod: event.target.value as 'time' | 'points' })}
+                onChange={(event) => setForm({ ...form, payMethod: event.target.value as EmployeePayMethod })}
               >
-                <option value="time">Time-based (attendance)</option>
-                <option value="points">Output points (no clock-in required)</option>
+                <option value="time">Daily rate (prorated)</option>
+                <option value="hourly">Direct hourly</option>
+                <option value="points">Output points</option>
+                <option value="task">Fixed per task</option>
+                <option value="piece">Piece-rate</option>
+                <option value="commission">Commission</option>
+                <option value="hybrid">Hybrid base + variable</option>
               </select>
             </div>
-            {form.payMethod === 'time' ? (
+            {form.payMethod === 'hybrid' && (
               <div>
-                <label className="label" htmlFor="employee-rate-per-day">Rate per day</label>
+                <label className="label" htmlFor="employee-hybrid-base">Hybrid base pay</label>
+                <select
+                  id="employee-hybrid-base"
+                  className="input"
+                  value={form.hybridBasePayMethod}
+                  onChange={(event) => setForm({
+                    ...form,
+                    hybridBasePayMethod: event.target.value as 'time' | 'hourly',
+                  })}
+                >
+                  <option value="time">Daily rate (prorated)</option>
+                  <option value="hourly">Direct hourly</option>
+                </select>
+              </div>
+            )}
+            {(form.payMethod === 'time' ||
+              (form.payMethod === 'hybrid' && form.hybridBasePayMethod === 'time')) && (
+              <div>
+                <label className="label" htmlFor="employee-rate-per-day">Daily rate</label>
                 <input
                   id="employee-rate-per-day"
                   className="input"
@@ -334,9 +391,59 @@ export default function EmployeesPage() {
                   required
                 />
               </div>
-            ) : (
+            )}
+            {(form.payMethod === 'hourly' ||
+              (form.payMethod === 'hybrid' && form.hybridBasePayMethod === 'hourly')) && (
+              <div>
+                <label className="label" htmlFor="employee-hourly-rate">Hourly rate</label>
+                <input
+                  id="employee-hourly-rate"
+                  className="input"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.hourlyRate}
+                  onChange={(event) => setForm({ ...form, hourlyRate: event.target.value })}
+                  required
+                />
+              </div>
+            )}
+            {(form.payMethod === 'commission' || form.payMethod === 'hybrid') && (
+              <div>
+                <label className="label" htmlFor="employee-commission-rate">
+                  Commission percentage{form.payMethod === 'hybrid' ? ' (optional)' : ''}
+                </label>
+                <input
+                  id="employee-commission-rate"
+                  className="input"
+                  type="number"
+                  min={form.payMethod === 'commission' ? '0.01' : '0'}
+                  max="100"
+                  step="0.01"
+                  value={form.commissionRate}
+                  onChange={(event) => setForm({ ...form, commissionRate: event.target.value })}
+                  required={form.payMethod === 'commission'}
+                />
+              </div>
+            )}
+            {form.payMethod === 'points' && (
               <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
                 Pay is based on approved task points. Set the cash value per point in Settings.
+              </p>
+            )}
+            {(form.payMethod === 'task' || form.payMethod === 'piece') && (
+              <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                Managers set task amounts or unit rates. Piece-rate employees submit completed quantities for approval.
+              </p>
+            )}
+            {form.payMethod === 'commission' && (
+              <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                Commission is calculated from approved net sales entered in the Sales ledger.
+              </p>
+            )}
+            {form.payMethod === 'hybrid' && (
+              <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                Hybrid combines the selected attendance-based base with approved task, piece-rate, and commission earnings.
               </p>
             )}
             <div>

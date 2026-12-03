@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FileDown, Printer } from 'lucide-react';
 import { downloadDataSheetPdf } from '@/lib/datasheet-pdf';
 import { useBusinessName } from '@/hooks/use-business-name';
+import { getEmployeePayMethodLabel } from '@/lib/pay-methods';
 import {
   payrollDataSheetSchema,
   payrollRunSchema,
@@ -13,6 +14,31 @@ import {
 
 type Detail = PayrollDataSheetRow;
 type Run = PayrollRunRow;
+type RegisterMetric = {
+  label: string;
+  value: string;
+  note?: string;
+  emphasized?: boolean;
+};
+
+function RegisterGroup({ title, metrics }: { title: string; metrics: RegisterMetric[] }) {
+  return (
+    <section className="rounded-md border border-gray-200 bg-white p-3">
+      <h4 className="text-sm font-semibold text-gray-900">{title}</h4>
+      <dl className="mt-2 space-y-2">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="flex items-start justify-between gap-3 text-sm">
+            <dt className="text-gray-700">{metric.label}</dt>
+            <dd className={`text-right tabular-nums ${metric.emphasized ? 'font-semibold text-gray-900' : 'font-medium text-gray-800'}`}>
+              {metric.value}
+              {metric.note && <span className="mt-0.5 block text-xs font-normal text-gray-600">{metric.note}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 const money = (value: number) => `PHP ${value.toFixed(2)}`;
 const printMoney = (value: number) =>
@@ -20,6 +46,23 @@ const printMoney = (value: number) =>
 const printDate = (value: string) =>
   new Date(value).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 const pointPay = (detail: Detail) => detail.pointPay ?? 0;
+const taskPay = (detail: Detail) => detail.taskPay ?? 0;
+const piecePay = (detail: Detail) => detail.piecePay ?? 0;
+const commissionPay = (detail: Detail) => detail.commissionPay ?? 0;
+const payMethodLabel = (detail: Detail) =>
+  getEmployeePayMethodLabel(detail.payMethod ?? 'time');
+const ratePerDayLabel = (detail: Detail) =>
+  detail.ratePerDay === undefined ||
+  !['time', 'hybrid'].includes(detail.payMethod ?? 'time') ||
+  (detail.payMethod === 'hybrid' && detail.hybridBasePayMethod !== 'time')
+    ? '—'
+    : `₱${detail.ratePerDay.toFixed(2)}`;
+const hourlyRateLabel = (detail: Detail) =>
+  detail.hourlyRate === undefined ||
+  !['hourly', 'hybrid'].includes(detail.payMethod ?? 'time') ||
+  (detail.payMethod === 'hybrid' && detail.hybridBasePayMethod !== 'hourly')
+    ? '—'
+    : `₱${detail.hourlyRate.toFixed(2)}`;
 const deductions = (detail: Detail) => detail.totalDeductions ??
   detail.sssDeduction +
   (detail.philHealthDeduction ?? 0) +
@@ -117,16 +160,18 @@ export default function ReportsPage() {
         { header: 'Employee', value: (detail) => detail.employee
           ? `${detail.employee.employeeNo} — ${detail.employee.firstname} ${detail.employee.lastname}`
           : 'Employee unavailable' },
-        { header: 'Pay method', value: (detail) => detail.payMethod === 'points' ? 'Output points' : 'Time-based' },
+        { header: 'Pay method', value: payMethodLabel },
         { header: 'Base hrs', value: (detail) => (detail.baseHoursPaid ?? 0).toFixed(2) },
         { header: 'OT hrs', value: (detail) => (detail.overtimeHours ?? 0).toFixed(2) },
-        { header: 'Rate/day', value: (detail) => detail.payMethod === 'points' || detail.ratePerDay === undefined
-          ? '—'
-          : money(detail.ratePerDay) },
+        { header: 'Rate/day', value: ratePerDayLabel },
+        { header: 'Hourly rate', value: hourlyRateLabel },
         { header: 'Regular pay', value: (detail) => money(detail.regularPay) },
         { header: 'Overtime pay', value: (detail) => money(detail.overtimePay) },
         { header: 'Points', value: (detail) => (detail.pointsEarned ?? 0).toFixed(2) },
         { header: 'Point pay', value: (detail) => money(pointPay(detail)) },
+        { header: 'Task pay', value: (detail) => money(taskPay(detail)) },
+        { header: 'Piece pay', value: (detail) => money(piecePay(detail)) },
+        { header: 'Commission', value: (detail) => money(commissionPay(detail)) },
         { header: 'Gross', value: (detail) => money(detail.grossPay) },
         { header: 'SSS', value: (detail) => money(detail.sssDeduction) },
         { header: 'PhilHealth', value: (detail) => money(detail.philHealthDeduction ?? 0) },
@@ -233,7 +278,7 @@ export default function ReportsPage() {
             <div>
               <h2 id="payroll-breakdown-heading" className="text-lg font-semibold text-gray-900">Payroll breakdown</h2>
               <p className="mt-1 text-sm text-gray-700">
-                Gross includes regular, overtime, and approved point earnings. Employer shares and 13th-month accrual are separate from net pay.
+                Gross includes regular, overtime, and approved point, task, piece-rate, and commission earnings. Employer shares and 13th-month accrual are separate from net pay.
               </p>
             </div>
             <p className="shrink-0 text-sm font-medium text-gray-700">Amounts in Philippine pesos (₱)</p>
@@ -251,7 +296,7 @@ export default function ReportsPage() {
                     {d.employee && <p className="mt-0.5 text-sm text-gray-700">{d.employee.employeeNo}</p>}
                   </div>
                   <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800">
-                    {d.payMethod === 'points' ? 'Output points' : 'Time-based'}
+                    {payMethodLabel(d)}
                   </span>
                 </header>
 
@@ -259,7 +304,7 @@ export default function ReportsPage() {
                   <div>
                     <dt className="text-xs font-medium text-gray-700">Rate per day</dt>
                     <dd className="mt-0.5 font-medium text-gray-900">
-                      {d.payMethod === 'points' || d.ratePerDay === undefined ? '—' : `₱${d.ratePerDay.toFixed(2)}`}
+                      {ratePerDayLabel(d)}
                     </dd>
                   </div>
                   <div>
@@ -289,11 +334,14 @@ export default function ReportsPage() {
                     <div><dt className="text-gray-700">Base pay hours</dt><dd className="font-medium text-gray-900">{d.baseHoursPaid?.toFixed(2) ?? '—'}</dd></div>
                     <div><dt className="text-gray-700">Overtime hours</dt><dd className="font-medium text-gray-900">{d.overtimeHours?.toFixed(2) ?? '—'}</dd></div>
                     <div><dt className="text-gray-700">Break hours</dt><dd className="font-medium text-gray-900">{d.breakHours?.toFixed(2) ?? '—'}</dd></div>
-                    <div><dt className="text-gray-700">Hourly rate</dt><dd className="font-medium text-gray-900">{d.hourlyRate === undefined ? '—' : `₱${d.hourlyRate.toFixed(2)}`}</dd></div>
+                    <div><dt className="text-gray-700">Hourly rate</dt><dd className="font-medium text-gray-900">{hourlyRateLabel(d)}</dd></div>
                     <div><dt className="text-gray-700">Overtime pay</dt><dd className="font-medium text-gray-900">₱{d.overtimePay.toFixed(2)}</dd></div>
                     <div><dt className="text-gray-700">Overtime multiplier</dt><dd className="font-medium text-gray-900">{d.overtimeMultiplier === undefined ? '—' : `×${d.overtimeMultiplier.toFixed(2)}`}</dd></div>
                     <div><dt className="text-gray-700">Point pay</dt><dd className="font-medium text-gray-900">₱{pointPay(d).toFixed(2)}</dd></div>
                     <div><dt className="text-gray-700">Points earned</dt><dd className="font-medium text-gray-900">{(d.pointsEarned ?? 0).toFixed(2)}</dd></div>
+                    <div><dt className="text-gray-700">Task pay</dt><dd className="font-medium text-gray-900">₱{taskPay(d).toFixed(2)}</dd></div>
+                    <div><dt className="text-gray-700">Piece-rate pay</dt><dd className="font-medium text-gray-900">₱{piecePay(d).toFixed(2)}{(d.pieceUnits ?? 0) > 0 ? ` (${d.pieceUnits?.toFixed(2)} units)` : ''}</dd></div>
+                    <div><dt className="text-gray-700">Commission</dt><dd className="font-medium text-gray-900">₱{commissionPay(d).toFixed(2)}{(d.commissionableSales ?? 0) > 0 ? ` (${d.commissionRate?.toFixed(2)}% of ₱${d.commissionableSales?.toFixed(2)})` : ''}</dd></div>
                     <div><dt className="text-gray-700">SSS</dt><dd className="font-medium text-gray-900">₱{d.sssDeduction.toFixed(2)}{d.sssRate === undefined ? '' : ` (${(d.sssRate * 100).toFixed(2)}%)`}</dd></div>
                     <div><dt className="text-gray-700">PhilHealth</dt><dd className="font-medium text-gray-900">₱{(d.philHealthDeduction ?? 0).toFixed(2)}</dd></div>
                     <div><dt className="text-gray-700">Pag-IBIG</dt><dd className="font-medium text-gray-900">₱{(d.pagIbigDeduction ?? 0).toFixed(2)}</dd></div>
@@ -327,6 +375,9 @@ export default function ReportsPage() {
                   <div><dt className="text-gray-700">Break hours</dt><dd className="font-medium text-gray-900">{sum((detail) => detail.breakHours ?? 0).toFixed(2)}</dd></div>
                   <div><dt className="text-gray-700">Overtime pay</dt><dd className="font-medium text-gray-900">₱{sum((detail) => detail.overtimePay).toFixed(2)}</dd></div>
                   <div><dt className="text-gray-700">Point pay</dt><dd className="font-medium text-gray-900">₱{sum(pointPay).toFixed(2)}</dd></div>
+                  <div><dt className="text-gray-700">Task pay</dt><dd className="font-medium text-gray-900">₱{sum(taskPay).toFixed(2)}</dd></div>
+                  <div><dt className="text-gray-700">Piece-rate pay</dt><dd className="font-medium text-gray-900">₱{sum(piecePay).toFixed(2)}</dd></div>
+                  <div><dt className="text-gray-700">Commission</dt><dd className="font-medium text-gray-900">₱{sum(commissionPay).toFixed(2)}</dd></div>
                   <div><dt className="text-gray-700">SSS</dt><dd className="font-medium text-gray-900">₱{sum((detail) => detail.sssDeduction).toFixed(2)}</dd></div>
                   <div><dt className="text-gray-700">PhilHealth</dt><dd className="font-medium text-gray-900">₱{sum((detail) => detail.philHealthDeduction ?? 0).toFixed(2)}</dd></div>
                   <div><dt className="text-gray-700">Pag-IBIG</dt><dd className="font-medium text-gray-900">₱{sum((detail) => detail.pagIbigDeduction ?? 0).toFixed(2)}</dd></div>
@@ -335,121 +386,129 @@ export default function ReportsPage() {
             </article>
           </div>
 
-          <details className="report-table-disclosure mx-4 mb-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
-            <summary className="cursor-pointer rounded-sm text-sm font-semibold text-Inpay-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-Inpay-700">
-              Open full payroll table
+          <details className="mx-4 mb-4 overflow-hidden rounded-lg border border-gray-200 bg-white">
+            <summary className="cursor-pointer px-4 py-4 text-left marker:text-Inpay-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-Inpay-700 sm:px-5">
+              <span className="font-semibold text-gray-900">Detailed payroll register</span>
+              <span className="mt-1 block pl-5 text-sm font-normal text-gray-700">
+                Compare full pay details for {details.length} employees.
+              </span>
             </summary>
-            <div className="report-table-content mt-3">
-              <p className="pb-3 text-sm text-gray-700">
-                Full comparison view. Scroll horizontally to see all payroll columns.
-              </p>
-              <div
-                className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-Inpay-700"
-                role="region"
-                aria-label="Full payroll comparison table"
-                tabIndex={0}
-              >
-                <table className="min-w-[1800px] border-collapse text-left text-sm text-gray-900">
-                  <caption className="sr-only">Payroll earnings, deductions, employer shares, and net pay by employee</caption>
-                  <thead>
-                    <tr className="bg-slate-800 text-white">
-                      <th rowSpan={2} scope="col" className="sticky left-0 z-30 min-w-56 border-b border-r border-slate-600 bg-slate-800 px-4 py-3 text-left font-semibold">
-                        Employee
-                      </th>
-                      <th colSpan={7} scope="colgroup" className="border-b border-r border-slate-600 px-4 py-3 text-center font-semibold">Pay details</th>
-                      <th colSpan={3} scope="colgroup" className="border-b border-r border-slate-600 px-4 py-3 text-center font-semibold">Additional earnings</th>
-                      <th colSpan={4} scope="colgroup" className="border-b border-r border-slate-600 px-4 py-3 text-center font-semibold">Employee deductions</th>
-                      <th colSpan={2} scope="colgroup" className="border-b border-r border-slate-600 px-4 py-3 text-center font-semibold">Employer and accrual</th>
-                      <th rowSpan={2} scope="col" className="min-w-36 border-b border-l border-slate-600 bg-emerald-800 px-4 py-3 text-right font-semibold">
-                        Net pay
-                      </th>
-                    </tr>
-                    <tr className="bg-slate-100 text-gray-800">
-                      {['Pay method', 'Base pay hrs', 'OT hrs', 'Break hrs', 'Rate/day', 'Hourly rate', 'Regular pay', 'Overtime pay', 'Point pay', 'Gross', 'SSS', 'PhilHealth', 'Pag-IBIG', 'Total deductions', 'Employer shares', '13th accrual'].map((heading) => (
-                        <th key={heading} scope="col" className="whitespace-nowrap border-b border-gray-300 px-4 py-3 text-right text-xs font-semibold">
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {details.map((d) => (
-                      <tr key={d._id} className="border-b border-gray-200 even:bg-gray-50 hover:bg-emerald-50/60">
-                        <td className="sticky left-0 z-10 min-w-56 border-r border-gray-200 bg-inherit px-4 py-3 font-medium">
-                          {d.employee
-                            ? `${d.employee.employeeNo} - ${d.employee.firstname} ${d.employee.lastname}`
-                            : 'Employee record unavailable'}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">{d.payMethod === 'points' ? 'Output points' : 'Time-based'}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{d.baseHoursPaid?.toFixed(2) ?? '—'}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{d.overtimeHours?.toFixed(2) ?? '—'}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{d.breakHours?.toFixed(2) ?? '—'}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                          {d.payMethod === 'points' || d.ratePerDay === undefined ? '—' : `₱${d.ratePerDay.toFixed(2)}`}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{d.hourlyRate === undefined ? '—' : `₱${d.hourlyRate.toFixed(2)}`}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">₱{d.regularPay.toFixed(2)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                          ₱{d.overtimePay.toFixed(2)}
-                          {d.overtimeMultiplier !== undefined && (
-                            <span className="block text-xs text-gray-700">×{d.overtimeMultiplier.toFixed(2)}</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                          ₱{pointPay(d).toFixed(2)}
-                          {(d.pointsEarned ?? 0) > 0 && (
-                            <span className="block text-xs text-gray-700">{d.pointsEarned?.toFixed(2)} pts</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">₱{d.grossPay.toFixed(2)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                          ₱{d.sssDeduction.toFixed(2)}
-                          {d.sssRate !== undefined && (
-                            <span className="block text-xs text-gray-700">{(d.sssRate * 100).toFixed(2)}%</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{(d.philHealthDeduction ?? 0).toFixed(2)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{(d.pagIbigDeduction ?? 0).toFixed(2)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">₱{deductions(d).toFixed(2)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{employerShares(d).toFixed(2)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                          ₱{d.thirteenth.toFixed(2)}
-                          {d.thirteenthRate !== undefined && (
-                            <span className="block text-xs text-gray-700">{(d.thirteenthRate * 100).toFixed(2)}%</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap bg-emerald-50 px-4 py-3 text-right font-bold text-emerald-900 tabular-nums">₱{d.netPay.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                    <tr className="border-t-2 border-slate-400 bg-slate-100 font-semibold text-gray-900">
-                      <td className="sticky left-0 z-10 min-w-56 border-r border-gray-300 bg-slate-100 px-4 py-3">Grand total</td>
-                      <td className="px-4 py-3"></td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                        {sum((detail) => detail.baseHoursPaid ?? 0).toFixed(2)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                        {sum((detail) => detail.overtimeHours ?? 0).toFixed(2)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                        {sum((detail) => detail.breakHours ?? 0).toFixed(2)}
-                      </td>
-                      <td className="px-4 py-3"></td>
-                      <td className="px-4 py-3"></td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.regularPay).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.overtimePay).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum(pointPay).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.grossPay).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.sssDeduction).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.philHealthDeduction ?? 0).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.pagIbigDeduction ?? 0).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum(deductions).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum(employerShares).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">₱{sum((detail) => detail.thirteenth).toFixed(2)}</td>
-                      <td className="whitespace-nowrap bg-emerald-100 px-4 py-3 text-right font-bold text-emerald-950 tabular-nums">₱{sum((detail) => detail.netPay).toFixed(2)}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+            <div className="space-y-3 border-t border-gray-200 bg-slate-50 p-3 sm:p-4">
+              {details.map((d) => (
+                <article key={d._id} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                  <header className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-gray-900">
+                        {d.employee
+                          ? `${d.employee.firstname} ${d.employee.lastname}`
+                          : 'Employee record unavailable'}
+                      </h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                        {d.employee && <span>{d.employee.employeeNo}</span>}
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800">
+                          {payMethodLabel(d)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 rounded-md bg-emerald-50 px-3 py-2 sm:min-w-48">
+                      <span className="text-sm font-semibold text-emerald-950">Net pay</span>
+                      <span className="text-lg font-bold tabular-nums text-emerald-950">₱{d.netPay.toFixed(2)}</span>
+                    </div>
+                  </header>
+
+                  <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4 sm:p-4">
+                    <RegisterGroup
+                      title="Work and rates"
+                      metrics={[
+                        { label: 'Base pay hours', value: d.baseHoursPaid?.toFixed(2) ?? '—' },
+                        { label: 'Overtime hours', value: d.overtimeHours?.toFixed(2) ?? '—' },
+                        { label: 'Break hours', value: d.breakHours?.toFixed(2) ?? '—' },
+                        { label: 'Rate per day', value: ratePerDayLabel(d) },
+                        { label: 'Hourly rate', value: hourlyRateLabel(d) },
+                      ]}
+                    />
+                    <RegisterGroup
+                      title="Earnings"
+                      metrics={[
+                        { label: 'Regular pay', value: `₱${d.regularPay.toFixed(2)}` },
+                        { label: 'Overtime pay', value: `₱${d.overtimePay.toFixed(2)}`, note: d.overtimeMultiplier === undefined ? undefined : `×${d.overtimeMultiplier.toFixed(2)}` },
+                        { label: 'Point pay', value: `₱${pointPay(d).toFixed(2)}`, note: (d.pointsEarned ?? 0) > 0 ? `${d.pointsEarned?.toFixed(2)} pts` : undefined },
+                        { label: 'Task pay', value: `₱${taskPay(d).toFixed(2)}`, note: (d.taskCount ?? 0) > 0 ? `${d.taskCount} approved task${d.taskCount === 1 ? '' : 's'}` : undefined },
+                        { label: 'Piece-rate pay', value: `₱${piecePay(d).toFixed(2)}`, note: (d.pieceUnits ?? 0) > 0 ? `${d.pieceUnits?.toFixed(2)} units` : undefined },
+                        { label: 'Commission', value: `₱${commissionPay(d).toFixed(2)}`, note: (d.commissionableSales ?? 0) > 0 ? `${d.commissionRate?.toFixed(2)}% of ₱${d.commissionableSales?.toFixed(2)}` : undefined },
+                        { label: 'Gross pay', value: `₱${d.grossPay.toFixed(2)}`, emphasized: true },
+                      ]}
+                    />
+                    <RegisterGroup
+                      title="Deductions"
+                      metrics={[
+                        { label: 'SSS', value: `₱${d.sssDeduction.toFixed(2)}`, note: d.sssRate === undefined ? undefined : `${(d.sssRate * 100).toFixed(2)}%` },
+                        { label: 'PhilHealth', value: `₱${(d.philHealthDeduction ?? 0).toFixed(2)}` },
+                        { label: 'Pag-IBIG', value: `₱${(d.pagIbigDeduction ?? 0).toFixed(2)}` },
+                        { label: 'Total deductions', value: `₱${deductions(d).toFixed(2)}`, emphasized: true },
+                      ]}
+                    />
+                    <RegisterGroup
+                      title="Employer costs"
+                      metrics={[
+                        { label: 'Employer shares', value: `₱${employerShares(d).toFixed(2)}` },
+                        { label: '13th-month accrual', value: `₱${d.thirteenth.toFixed(2)}`, note: d.thirteenthRate === undefined ? undefined : `${(d.thirteenthRate * 100).toFixed(2)}%` },
+                      ]}
+                    />
+                  </div>
+                </article>
+              ))}
+
+              <article className="overflow-hidden rounded-lg border border-slate-300 bg-white">
+                <header className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 className="font-semibold text-gray-900">Grand total</h3>
+                    <p className="mt-1 text-sm text-gray-700">Across {details.length} employees</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 rounded-md bg-emerald-100 px-3 py-2 sm:min-w-48">
+                    <span className="text-sm font-semibold text-emerald-950">Net pay</span>
+                    <span className="text-lg font-bold tabular-nums text-emerald-950">₱{sum((detail) => detail.netPay).toFixed(2)}</span>
+                  </div>
+                </header>
+                <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4 sm:p-4">
+                  <RegisterGroup
+                    title="Work hours"
+                    metrics={[
+                      { label: 'Base pay hours', value: sum((detail) => detail.baseHoursPaid ?? 0).toFixed(2) },
+                      { label: 'Overtime hours', value: sum((detail) => detail.overtimeHours ?? 0).toFixed(2) },
+                      { label: 'Break hours', value: sum((detail) => detail.breakHours ?? 0).toFixed(2) },
+                    ]}
+                  />
+                  <RegisterGroup
+                    title="Earnings"
+                    metrics={[
+                      { label: 'Regular pay', value: `₱${sum((detail) => detail.regularPay).toFixed(2)}` },
+                      { label: 'Overtime pay', value: `₱${sum((detail) => detail.overtimePay).toFixed(2)}` },
+                      { label: 'Point pay', value: `₱${sum(pointPay).toFixed(2)}` },
+                      { label: 'Task pay', value: `₱${sum(taskPay).toFixed(2)}` },
+                      { label: 'Piece-rate pay', value: `₱${sum(piecePay).toFixed(2)}` },
+                      { label: 'Commission', value: `₱${sum(commissionPay).toFixed(2)}` },
+                      { label: 'Gross pay', value: `₱${sum((detail) => detail.grossPay).toFixed(2)}`, emphasized: true },
+                    ]}
+                  />
+                  <RegisterGroup
+                    title="Deductions"
+                    metrics={[
+                      { label: 'SSS', value: `₱${sum((detail) => detail.sssDeduction).toFixed(2)}` },
+                      { label: 'PhilHealth', value: `₱${sum((detail) => detail.philHealthDeduction ?? 0).toFixed(2)}` },
+                      { label: 'Pag-IBIG', value: `₱${sum((detail) => detail.pagIbigDeduction ?? 0).toFixed(2)}` },
+                      { label: 'Total deductions', value: `₱${sum(deductions).toFixed(2)}`, emphasized: true },
+                    ]}
+                  />
+                  <RegisterGroup
+                    title="Employer costs"
+                    metrics={[
+                      { label: 'Employer shares', value: `₱${sum(employerShares).toFixed(2)}` },
+                      { label: '13th-month accrual', value: `₱${sum((detail) => detail.thirteenth).toFixed(2)}` },
+                    ]}
+                  />
+                </div>
+              </article>
             </div>
           </details>
         </section>
@@ -493,6 +552,9 @@ export default function ReportsPage() {
             <col />
             <col />
             <col />
+            <col />
+            <col />
+            <col />
           </colgroup>
           <thead>
             <tr>
@@ -500,7 +562,10 @@ export default function ReportsPage() {
               <th scope="col">Pay method</th>
               <th scope="col" className="numeric">Regular</th>
               <th scope="col" className="numeric">Overtime</th>
-              <th scope="col" className="numeric">Point pay</th>
+              <th scope="col" className="numeric">Points</th>
+              <th scope="col" className="numeric">Task pay</th>
+              <th scope="col" className="numeric">Piece pay</th>
+              <th scope="col" className="numeric">Commission</th>
               <th scope="col" className="numeric">Gross</th>
               <th scope="col" className="numeric">Deductions</th>
               <th scope="col" className="numeric">Net pay</th>
@@ -514,10 +579,13 @@ export default function ReportsPage() {
                     ? `${detail.employee.firstname} ${detail.employee.lastname} (${detail.employee.employeeNo})`
                     : 'Employee record unavailable'}
                 </th>
-                <td>{detail.payMethod === 'points' ? 'Output points' : 'Time-based'}</td>
+                <td>{payMethodLabel(detail)}</td>
                 <td className="numeric">{printMoney(detail.regularPay)}</td>
                 <td className="numeric">{printMoney(detail.overtimePay)}</td>
                 <td className="numeric">{printMoney(pointPay(detail))}</td>
+                <td className="numeric">{printMoney(taskPay(detail))}</td>
+                <td className="numeric">{printMoney(piecePay(detail))}</td>
+                <td className="numeric">{printMoney(commissionPay(detail))}</td>
                 <td className="numeric">{printMoney(detail.grossPay)}</td>
                 <td className="numeric">{printMoney(deductions(detail))}</td>
                 <td className="numeric">{printMoney(detail.netPay)}</td>
@@ -530,6 +598,9 @@ export default function ReportsPage() {
               <td className="numeric">{printMoney(sum((detail) => detail.regularPay))}</td>
               <td className="numeric">{printMoney(sum((detail) => detail.overtimePay))}</td>
               <td className="numeric">{printMoney(sum(pointPay))}</td>
+              <td className="numeric">{printMoney(sum(taskPay))}</td>
+              <td className="numeric">{printMoney(sum(piecePay))}</td>
+              <td className="numeric">{printMoney(sum(commissionPay))}</td>
               <td className="numeric">{printMoney(sum((detail) => detail.grossPay))}</td>
               <td className="numeric">{printMoney(sum(deductions))}</td>
               <td className="numeric">{printMoney(sum((detail) => detail.netPay))}</td>
@@ -576,7 +647,7 @@ export default function ReportsPage() {
                 </div>
                 <div>
                   <span>Pay method</span>
-                  <strong>{detail.payMethod === 'points' ? 'Output points' : 'Time-based'}</strong>
+                  <strong>{payMethodLabel(detail)}</strong>
                 </div>
               </div>
 
@@ -584,8 +655,8 @@ export default function ReportsPage() {
                 <div><span>Base hours</span><strong>{(detail.baseHoursPaid ?? 0).toFixed(2)}</strong></div>
                 <div><span>Overtime hours</span><strong>{(detail.overtimeHours ?? 0).toFixed(2)}</strong></div>
                 <div><span>Unpaid break</span><strong>{(detail.breakHours ?? 0).toFixed(2)} hrs</strong></div>
-                <div><span>Rate per day</span><strong>{detail.payMethod === 'points' || detail.ratePerDay === undefined ? '—' : printMoney(detail.ratePerDay)}</strong></div>
-                <div><span>Hourly rate</span><strong>{detail.hourlyRate === undefined ? '—' : printMoney(detail.hourlyRate)}</strong></div>
+                <div><span>Rate per day</span><strong>{ratePerDayLabel(detail) === '—' ? '—' : printMoney(detail.ratePerDay ?? 0)}</strong></div>
+                <div><span>Hourly rate</span><strong>{hourlyRateLabel(detail) === '—' ? '—' : printMoney(detail.hourlyRate ?? 0)}</strong></div>
               </div>
 
               <div className="payroll-print-slip-grid">
@@ -604,6 +675,9 @@ export default function ReportsPage() {
                     </div>
                     <div><dt>Output points</dt><dd>{(detail.pointsEarned ?? 0).toFixed(2)} pts</dd></div>
                     <div><dt>Point pay</dt><dd>{printMoney(pointPay(detail))}</dd></div>
+                    <div><dt>Task pay</dt><dd>{printMoney(taskPay(detail))}</dd></div>
+                    <div><dt>Piece-rate pay</dt><dd>{printMoney(piecePay(detail))}{(detail.pieceUnits ?? 0) > 0 ? ` · ${detail.pieceUnits?.toFixed(2)} units` : ''}</dd></div>
+                    <div><dt>Commission</dt><dd>{printMoney(commissionPay(detail))}{(detail.commissionableSales ?? 0) > 0 ? ` · ${detail.commissionRate?.toFixed(2)}% of ${printMoney(detail.commissionableSales ?? 0)}` : ''}</dd></div>
                     <div className="payroll-print-subtotal"><dt>Gross pay</dt><dd>{printMoney(detail.grossPay)}</dd></div>
                   </dl>
                 </section>

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import PayrollRun from '@/models/PayrollRun';
 import PayrollDetail from '@/models/PayrollDetail';
 import PointTask from '@/models/PointTask';
+import CommissionSale from '@/models/CommissionSale';
 import { connectToDatabase } from '@/lib/mongoose';
 import { ApiError, withErrorHandler } from '@/lib/api-handler';
 import { getAuthenticatedUser, isSameOriginRequest } from '@/lib/admin-auth';
@@ -36,6 +37,11 @@ export const DELETE = withErrorHandler(async (
 
       await PayrollDetail.deleteMany({ run: run._id }, { session });
       await PointTask.updateMany(
+        { payrollRun: run._id },
+        { $set: { payrollRun: null } },
+        { session }
+      );
+      await CommissionSale.updateMany(
         { payrollRun: run._id },
         { $set: { payrollRun: null } },
         { session }

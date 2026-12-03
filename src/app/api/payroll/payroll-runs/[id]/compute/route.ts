@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import PayrollRun from '@/models/PayrollRun';
 import PayrollDetail from '@/models/PayrollDetail';
 import PointTask from '@/models/PointTask';
+import CommissionSale from '@/models/CommissionSale';
 import Attendance from '@/models/Attendance';
 import Employee from '@/models/Employee';
 import AppSettings from '@/models/AppSettings';
@@ -15,6 +16,8 @@ import {
   sumAttendanceRecords,
 } from '@/lib/payroll-calculations';
 import { normalizePayrollSettings } from '@/lib/payroll-settings';
+import { getBasePayMethod, supportsTaskPayment } from '@/lib/pay-methods';
+import { claimCommissionSalesForRun } from '@/lib/payroll-commission-sales';
 
 export const POST = withErrorHandler(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
@@ -26,8 +29,8 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
   if (!run) {
     return NextResponse.json({ error: 'Run not found' }, { status: 404 });
   }
-  if (run.status !== 'Open') {
-    throw new ApiError('Only an open payroll run can be computed.', 409);
+  if (run.status !== 'Open' && run.status !== 'Review') {
+    throw new ApiError('Only open or unapproved payroll runs can be computed.', 409);
   }
 
   const attendanceRecords = await Attendance.find({
@@ -38,19 +41,32 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
     status: { $in: ['Submitted', 'Approved'] },
     submittedAt: { $gte: run.periodStart, $lt: periodEndExclusive },
     $or: [{ payrollRun: null }, { payrollRun: run._id }],
-  }).select('_id employee points status submittedAt').lean();
+  }).select('_id employee paymentType points fixedPay unitRate units status submittedAt').lean();
+  const periodSales = await CommissionSale.find({
+    saleDate: { $gte: run.periodStart, $lt: periodEndExclusive },
+    status: { $in: ['Pending', 'Approved'] },
+    $or: [{ payrollRun: null }, { payrollRun: run._id }],
+  }).select('_id employee netSalesAmount commissionRate status saleDate payrollRun').lean();
   const taskEmployeeIds = [...new Set(periodTasks.map((task) => String(task.employee)))];
+  const salesEmployeeIds = [...new Set(periodSales.map((sale) => String(sale.employee)))];
   const employees = await Employee.find({
     $or: [
       { isActive: true },
       { _id: { $in: attendanceRecords.map((record) => record.employee) } },
       { _id: { $in: taskEmployeeIds } },
+      { _id: { $in: salesEmployeeIds } },
     ],
   }).lean();
   const employeesById = new Map(employees.map((employee) => [String(employee._id), employee]));
   if (periodTasks.some((task) => !employeesById.has(String(task.employee)))) {
     throw new ApiError(
-      'An output task in this period refers to a missing employee record. Restore the employee before computing payroll.',
+      'A paid task in this period refers to a missing employee record. Restore the employee before computing payroll.',
+      409
+    );
+  }
+  if (periodSales.some((sale) => !employeesById.has(String(sale.employee)))) {
+    throw new ApiError(
+      'A commission sale in this period refers to a missing employee record. Restore the employee before computing payroll.',
       409
     );
   }
@@ -65,7 +81,12 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
   }
   const incompleteAttendance = attendanceRecords.filter((record) => record.timeIn && !record.timeOut);
   const incompleteTimeAttendance = incompleteAttendance.filter(
-    (record) => employeesById.get(String(record.employee))?.payMethod !== 'points'
+    (record) => {
+      const employee = employeesById.get(String(record.employee));
+      return employee
+        ? getBasePayMethod(employee.payMethod, employee.hybridBasePayMethod) !== null
+        : false;
+    }
   );
   if (incompleteTimeAttendance.length > 0) {
     const employeeNames = [...new Set(incompleteTimeAttendance.map((record) => {
@@ -81,15 +102,20 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
   const employeesWithAttendance = new Set(
     attendanceRecords.map((record) => String(record.employee))
   );
-  const employeesWithoutRate = employees.filter(
-    (employee) =>
-      employee.payMethod !== 'points' &&
-      employeesWithAttendance.has(String(employee._id)) &&
-      (!Number.isFinite(employee.ratePerDay) || employee.ratePerDay <= 0)
-  );
+  const employeesWithoutRate = employees.filter((employee) => {
+    if (!employeesWithAttendance.has(String(employee._id))) return false;
+    const basePayMethod = getBasePayMethod(employee.payMethod, employee.hybridBasePayMethod);
+    if (basePayMethod === 'time') {
+      return !Number.isFinite(employee.ratePerDay) || employee.ratePerDay <= 0;
+    }
+    if (basePayMethod === 'hourly') {
+      return !Number.isFinite(employee.hourlyRate) || employee.hourlyRate <= 0;
+    }
+    return false;
+  });
   if (employeesWithoutRate.length > 0) {
     throw new ApiError(
-      `Set a positive daily rate for: ${employeesWithoutRate.map((employee) => `${employee.employeeNo} (${employee.firstname} ${employee.lastname})`).join(', ')}.`,
+      `Set a positive base rate for: ${employeesWithoutRate.map((employee) => `${employee.employeeNo} (${employee.firstname} ${employee.lastname})`).join(', ')}.`,
       400
     );
   }
@@ -123,7 +149,7 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
   const previousDetails = previousRuns.length > 0
     ? await PayrollDetail.find({ run: { $in: previousRuns.map((previousRun) => previousRun._id) } })
       .select(
-        'employee grossPay regularPay pointPay sssContributionBase philHealthContributionBase pagIbigContributionBase sssDeduction sssEmployerContribution philHealthDeduction philHealthEmployerContribution pagIbigDeduction pagIbigEmployerContribution'
+        'employee grossPay regularPay pointPay taskPay piecePay commissionPay sssContributionBase philHealthContributionBase pagIbigContributionBase sssDeduction sssEmployerContribution philHealthDeduction philHealthEmployerContribution pagIbigDeduction pagIbigEmployerContribution'
       )
       .lean()
     : [];
@@ -135,31 +161,72 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
     previousDetailsByEmployee.set(employeeId, employeeDetails);
   }
 
-  const pointEmployeeIds = employees
-    .filter((employee) => employee.payMethod === 'points')
-    .map((employee) => employee._id);
-  const pointEmployeeIdSet = new Set(pointEmployeeIds.map(String));
-  const pendingPointTasks = periodTasks.filter((task) => task.status === 'Submitted');
-  if (pendingPointTasks.length > 0) {
-    const employeeNames = [...new Set(pendingPointTasks.map((task) => {
+  const pendingTasks = periodTasks.filter((task) => task.status === 'Submitted');
+  if (pendingTasks.length > 0) {
+    const employeeNames = [...new Set(pendingTasks.map((task) => {
       const employee = employeesById.get(String(task.employee));
       return employee ? `${employee.employeeNo} (${employee.firstname} ${employee.lastname})` : 'unknown employee';
     }))];
     throw new ApiError(
-      `Review submitted output tasks before computing payroll for: ${employeeNames.join(', ')}.`,
+      `Review submitted paid tasks before computing payroll for: ${employeeNames.join(', ')}.`,
       409
     );
   }
 
-  const pointTasks = periodTasks.filter((task) =>
-    task.status === 'Approved' && pointEmployeeIdSet.has(String(task.employee))
-  );
-  const tasksByEmployee = new Map<string, typeof pointTasks>();
-  for (const task of pointTasks) {
+  const pendingSales = periodSales.filter((sale) => sale.status === 'Pending');
+  if (pendingSales.length > 0) {
+    const employeeNames = [...new Set(pendingSales.map((sale) => {
+      const employee = employeesById.get(String(sale.employee));
+      return employee ? `${employee.employeeNo} (${employee.firstname} ${employee.lastname})` : 'unknown employee';
+    }))];
+    throw new ApiError(
+      `Approve or void commission sales before computing payroll for: ${employeeNames.join(', ')}.`,
+      409
+    );
+  }
+
+  const approvedTasks = periodTasks.filter((task) => task.status === 'Approved');
+  for (const task of approvedTasks) {
+    const employee = employeesById.get(String(task.employee));
+    const paymentType = task.paymentType ?? 'points';
+    if (!employee || !supportsTaskPayment(employee.payMethod, paymentType)) {
+      throw new ApiError(
+        'An approved task does not match the employee pay method. Correct the employee or task before computing payroll.',
+        409
+      );
+    }
+    if (
+      (paymentType === 'fixed' && (!Number.isFinite(task.fixedPay) || task.fixedPay <= 0)) ||
+      (paymentType === 'piece' &&
+        (!Number.isFinite(task.unitRate) || task.unitRate <= 0 ||
+          typeof task.units !== 'number' || task.units <= 0))
+    ) {
+      throw new ApiError('An approved task has an invalid amount or quantity. Review the task before computing payroll.', 409);
+    }
+  }
+  const tasksByEmployee = new Map<string, typeof approvedTasks>();
+  for (const task of approvedTasks) {
     const employeeId = String(task.employee);
     const employeeTasks = tasksByEmployee.get(employeeId) ?? [];
     employeeTasks.push(task);
     tasksByEmployee.set(employeeId, employeeTasks);
+  }
+  const approvedSales = periodSales.filter((sale) => sale.status === 'Approved');
+  const salesByEmployee = new Map<string, typeof approvedSales>();
+  for (const sale of approvedSales) {
+    if (
+      !Number.isFinite(sale.netSalesAmount) ||
+      sale.netSalesAmount <= 0 ||
+      !Number.isFinite(sale.commissionRate) ||
+      sale.commissionRate <= 0 ||
+      sale.commissionRate > 100
+    ) {
+      throw new ApiError('An approved commission sale has an invalid amount or rate.', 409);
+    }
+    const employeeId = String(sale.employee);
+    const employeeSales = salesByEmployee.get(employeeId) ?? [];
+    employeeSales.push(sale);
+    salesByEmployee.set(employeeId, employeeSales);
   }
 
   await PayrollDetail.deleteMany({
@@ -168,29 +235,49 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
   });
 
   for (const emp of employees) {
-    const payMethod = emp.payMethod === 'points' ? 'points' : 'time';
+    const payMethod = emp.payMethod;
+    const basePayMethod = getBasePayMethod(payMethod, emp.hybridBasePayMethod);
     const attendance = attendanceByEmployee.get(String(emp._id)) ?? {
       totalHours: 0,
       overtimeHours: 0,
       breakHours: 0,
     };
     const employeeTasks = tasksByEmployee.get(String(emp._id)) ?? [];
-    const pointsEarned = payMethod === 'points'
-      ? employeeTasks.reduce((sum, task) => sum + task.points, 0)
-      : 0;
-    if (payMethod === 'points' && pointsEarned > 0 && payrollSettings.payrollPointValue <= 0) {
+    const employeeSales = salesByEmployee.get(String(emp._id)) ?? [];
+    const pointsEarned = employeeTasks.reduce(
+      (sum, task) => sum + ((task.paymentType ?? 'points') === 'points' ? task.points : 0),
+      0
+    );
+    const taskPay = employeeTasks.reduce(
+      (sum, task) => sum + (task.paymentType === 'fixed' ? task.fixedPay : 0),
+      0
+    );
+    const pieceTasks = employeeTasks.filter((task) => task.paymentType === 'piece');
+    const pieceUnits = pieceTasks.reduce((sum, task) => sum + (task.units ?? 0), 0);
+    const piecePay = pieceTasks.reduce((sum, task) => sum + task.unitRate * (task.units ?? 0), 0);
+    const commissionableSales = employeeSales.reduce((sum, sale) => sum + sale.netSalesAmount, 0);
+    const commissionPay = employeeSales.reduce(
+      (sum, sale) => sum + sale.netSalesAmount * sale.commissionRate / 100,
+      0
+    );
+    if (pointsEarned > 0 && payrollSettings.payrollPointValue <= 0) {
       throw new ApiError(
         `Set the cash value per point in Settings before computing payroll for ${emp.employeeNo}.`,
         400
       );
     }
+    if (commissionableSales > 0 && emp.payMethod !== 'commission' && emp.payMethod !== 'hybrid') {
+      throw new ApiError(`Set ${emp.employeeNo} to Commission or Hybrid pay before computing commission sales.`, 409);
+    }
 
     let calculation: ReturnType<typeof calculatePayroll>;
     try {
       calculation = calculatePayroll({
-        totalHours: payMethod === 'points' ? 0 : attendance.totalHours,
-        overtimeHours: payMethod === 'points' ? 0 : attendance.overtimeHours,
-        ratePerDay: payMethod === 'points' ? 0 : emp.ratePerDay,
+        totalHours: basePayMethod === null ? 0 : attendance.totalHours,
+        overtimeHours: basePayMethod === null ? 0 : attendance.overtimeHours,
+        ratePerDay: basePayMethod === 'time' ? emp.ratePerDay : 0,
+        hourlyRate: basePayMethod === 'hourly' ? emp.hourlyRate : 0,
+        basePayMethod: basePayMethod === 'hourly' ? 'hourly' : 'daily',
         hoursPerDay: payrollSettings.payrollHoursPerDay,
         overtimeEnabled: payrollSettings.payrollOvertimeEnabled,
         overtimeMultiplier: payrollSettings.payrollOvertimeMultiplier,
@@ -199,7 +286,10 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
         thirteenthEnabled: payrollSettings.payrollThirteenthEnabled,
         thirteenthRate: payrollSettings.payrollThirteenthRate,
         pointsEarned,
-        pointValue: payMethod === 'points' ? payrollSettings.payrollPointValue : 0,
+        pointValue: pointsEarned > 0 ? payrollSettings.payrollPointValue : 0,
+        taskPay,
+        piecePay,
+        commissionPay,
       });
     } catch (error) {
       if (error instanceof RangeError) {
@@ -220,10 +310,14 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
       if (typeof savedBase === 'number' && Number.isFinite(savedBase)) return sum + savedBase;
       return sum + (basis === 'grossPay'
         ? detail.grossPay
-        : detail.regularPay + (detail.pointPay ?? 0));
+        : detail.regularPay +
+          (detail.pointPay ?? 0) +
+          (detail.taskPay ?? 0) +
+          (detail.piecePay ?? 0) +
+          (detail.commissionPay ?? 0));
     }, 0);
 
-    const currentBasicPay = calculation.regularPay + calculation.pointPay;
+    const currentBasicPay = calculation.basicPay;
     const calculateContribution = (
       enabled: boolean,
       basis: 'grossPay' | 'basicPay',
@@ -284,6 +378,18 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
       pagIbig.employerContribution
     );
 
+    await claimCommissionSalesForRun(employeeSales, async (saleIds) => {
+      const claimResult = await CommissionSale.updateMany(
+        {
+          _id: { $in: saleIds },
+          status: 'Approved',
+          payrollRun: null,
+        },
+        { $set: { payrollRun: run._id } }
+      );
+      return claimResult.modifiedCount;
+    });
+
     await PayrollDetail.findOneAndUpdate(
       { run: run._id, employee: emp._id },
       {
@@ -292,7 +398,17 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
         pointPay: calculation.pointPay,
         pointsEarned,
         pointValue: calculation.pointValue,
+        taskPay: calculation.taskPay,
+        piecePay: calculation.piecePay,
+        pieceUnits,
+        commissionPay: calculation.commissionPay,
+        commissionableSales: roundMoney(commissionableSales),
+        commissionRate: commissionableSales > 0
+          ? roundMoney(calculation.commissionPay / commissionableSales * 100)
+          : emp.commissionRate ?? 0,
         payMethod,
+        hybridBasePayMethod: payMethod === 'hybrid' ? emp.hybridBasePayMethod : undefined,
+        taskCount: employeeTasks.length,
         sssDeduction: sss.employeeContribution,
         sssEmployerContribution: sss.employerContribution,
         philHealthDeduction: philHealth.employeeContribution,
@@ -305,8 +421,8 @@ export const POST = withErrorHandler(async (req: Request, { params }: { params: 
         grossPay: calculation.grossPay,
         netPay: roundMoney(calculation.grossPay - totalDeductions),
         baseHoursPaid: calculation.baseHoursPaid,
-        overtimeHours: payMethod === 'points' ? 0 : calculation.overtimeHours,
-        breakHours: payMethod === 'points' ? 0 : attendance.breakHours,
+        overtimeHours: basePayMethod === null ? 0 : calculation.overtimeHours,
+        breakHours: basePayMethod === null ? 0 : attendance.breakHours,
         ratePerDay: calculation.ratePerDay,
         hourlyRate: calculation.hourlyRate,
         overtimeMultiplier: payrollSettings.payrollOvertimeEnabled

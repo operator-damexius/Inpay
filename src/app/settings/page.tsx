@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Eye, EyeOff } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import TeamAccessSettings from '@/components/TeamAccessSettings';
@@ -483,22 +484,76 @@ export default function SettingsPage() {
     <div className="min-h-screen bg-gray-50">
       <Navbar showSettingsSections />
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-            <p className="text-gray-600">Manage business details, payroll calculations, access, and data.</p>
+        <header className="relative flex flex-col gap-4 overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="absolute inset-y-0 left-0 w-1 bg-signal" aria-hidden="true" />
+          <div className="pl-2">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-900">Settings</h1>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-600">
+              Set the rules and access controls that keep Inpay running for your team.
+            </p>
           </div>
           <button
             type="button"
-            className="btn-ghost border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+            className="btn-ghost self-start border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400 sm:self-center"
             onClick={logout}
           >
             Admin logout
           </button>
-        </div>
+        </header>
 
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         {message && <p role="status" className="text-sm text-green-700">{message}</p>}
+
+        {settings && (
+          <section id="pay-method-setup" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)]">
+              <div className="flex flex-col items-start justify-between gap-5 bg-ink-800 p-6 text-chalk sm:p-7">
+                <div>
+                  <h2 className="font-display text-xl font-semibold">Pay method setup</h2>
+                  <p className="mt-2 max-w-md text-sm leading-6 text-mist">
+                    Choose prorated daily, direct hourly, points, fixed-task, piece-rate, commission, or hybrid pay. Set rates per employee; shared point value and payroll rules are below.
+                  </p>
+                </div>
+                <Link
+                  href="/payroll/employees"
+                  className="btn-primary min-h-11"
+                >
+                  Manage employees
+                </Link>
+              </div>
+              <div className="divide-y divide-slate-200">
+                <article className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+                  <div>
+                    <h3 className="font-semibold text-ink-900">Task and piece rates</h3>
+                    <p className="mt-1 max-w-xl text-sm leading-5 text-gray-600">
+                      Set task amounts or unit rates, then review submissions and quantities before payroll.
+                    </p>
+                  </div>
+                  <Link
+                    href="/payroll/tasks"
+                    className="btn-ghost shrink-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                  >
+                    Paid tasks
+                  </Link>
+                </article>
+                <article className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+                  <div>
+                    <h3 className="font-semibold text-ink-900">Commission sales</h3>
+                    <p className="mt-1 max-w-xl text-sm leading-5 text-gray-600">
+                      Record net sales for commission or hybrid employees and approve them before computing payroll.
+                    </p>
+                  </div>
+                  <Link
+                    href="/payroll/commission-sales"
+                    className="btn-ghost shrink-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-400"
+                  >
+                    Sales ledger
+                  </Link>
+                </article>
+              </div>
+            </div>
+          </section>
+        )}
 
         {settings && (
           <form onSubmit={updateSettings} className="grid items-start gap-6 xl:grid-cols-2">
@@ -514,8 +569,8 @@ export default function SettingsPage() {
                 </button>
               </div>
             )}
-            <section id="business-settings" className="scroll-mt-32 space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow xl:col-span-2">
-              <h2 className="text-lg font-semibold text-gray-900">Business details</h2>
+            <section id="business-settings" className="scroll-mt-32 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Business details</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label className="label" htmlFor="business-name">Business name</label>
@@ -562,8 +617,8 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          <section id="fiscal-settings" className="scroll-mt-32 space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow">
-            <h2 className="text-lg font-semibold text-gray-900">Fiscal and regional settings</h2>
+          <section id="fiscal-settings" className="scroll-mt-32 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
+            <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Fiscal and regional settings</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <label className="label" htmlFor="fiscal-month">Fiscal year starts</label>
@@ -604,10 +659,10 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          <section id="payroll-settings" className="scroll-mt-32 space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow xl:col-span-2">
+          <section id="payroll-settings" className="scroll-mt-32 space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Payroll calculations</h2>
-              <p className="mt-1 text-sm text-gray-600">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Payroll calculations</h2>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
                 These settings apply when an open payroll run is computed. Closed and paid runs are not recalculated.
                 Contribution rates are configurable, not official agency rate tables. Confirm current rates and bases
                 before processing payroll.
@@ -652,7 +707,8 @@ export default function SettingsPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="space-y-3 rounded-md border border-gray-200 bg-gray-50/50 p-4">
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                  <h3 className="font-display font-semibold text-ink-900">Overtime pay</h3>
                   <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
                     <input
                       type="checkbox"
@@ -664,6 +720,9 @@ export default function SettingsPage() {
                     />
                     Apply overtime premium
                   </label>
+                    <p className="text-xs leading-5 text-gray-600">
+                      When off, only standard hours per workday are paid. Overtime is recorded but unpaid.
+                    </p>
                   <div>
                     <label className="label" htmlFor="payroll-overtime-multiplier">Overtime multiplier</label>
                     <input
@@ -683,7 +742,8 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="space-y-3 rounded-md border border-gray-200 bg-gray-50/50 p-4">
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                  <h3 className="font-display font-semibold text-ink-900">13th-month accrual</h3>
                   <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
                     <input
                       type="checkbox"
@@ -693,7 +753,7 @@ export default function SettingsPage() {
                     Accrue 13th-month pay separately
                   </label>
                   <div>
-                    <label className="label" htmlFor="payroll-thirteenth-rate">Accrual percentage of basic earnings</label>
+                    <label className="label" htmlFor="payroll-thirteenth-rate">Accrual percentage of basic and approved variable earnings</label>
                     <input
                       id="payroll-thirteenth-rate"
                       className="input"
@@ -712,7 +772,7 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="rounded-md border border-gray-200 bg-gray-50/50 p-4">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
                 <label className="label" htmlFor="payroll-point-value">Cash value per point (PHP)</label>
                 <input
                   id="payroll-point-value"
@@ -730,9 +790,9 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
                 {payrollContributions.map((program) => (
-                  <section key={program.name} className="space-y-3 rounded-md border border-gray-200 bg-gray-50/50 p-4">
+                  <section key={program.name} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
                     <label className="flex items-center gap-2 text-sm font-semibold text-gray-800">
                       <input
                         type="checkbox"
@@ -789,7 +849,7 @@ export default function SettingsPage() {
                         )}
                       >
                         <option value="grossPay">Gross pay, including overtime</option>
-                        <option value="basicPay">Basic earnings, excluding overtime</option>
+                        <option value="basicPay">Basic pay and approved variable earnings, excluding overtime</option>
                       </select>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
@@ -833,17 +893,24 @@ export default function SettingsPage() {
                 ))}
               </div>
             </div>
-            <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-              Standard work hours set both the overtime threshold and the divisor for hourly pay:
-              hourly rate = employee daily rate ÷ standard hours. If the overtime premium is off, recorded hours still
-              receive base pay. Each contribution has editable employee and employer rates, a gross/basic earnings basis,
-              and monthly base floor/cap. Monthly limits accumulate across computed payroll runs in the calendar month
-              containing each run&apos;s end date. Employer shares add to employer cost, not employee deductions. New
-              PhilHealth and Pag-IBIG contributions are disabled until you enter and verify your rates. The global point
-              value is used for approved output tasks; point earnings are included in gross pay and the 13th-month accrual.
-              A 13th-month accrual remains separate from take-home pay. The unpaid break is deducted only when elapsed
-              time reaches standard hours plus the break duration.
-            </p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <section className="rounded-lg border border-cyan-200 bg-cyan-50/70 p-4">
+                <h3 className="font-semibold text-cyan-950">How pay is calculated</h3>
+                <ul className="mt-2 space-y-2 text-sm leading-5 text-cyan-950/85">
+                  <li>Daily rates convert to an hourly equivalent using standard work hours. Direct hourly employees use their saved rate.</li>
+                  <li>When overtime premium is off, recorded overtime hours remain unpaid; standard hours still receive base pay.</li>
+                  <li>Approved point, task, piece-rate, and commission earnings count toward basic pay, gross pay, and 13th-month accrual.</li>
+                </ul>
+              </section>
+              <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <h3 className="font-semibold text-ink-900">Contribution and break rules</h3>
+                <ul className="mt-2 space-y-2 text-sm leading-5 text-gray-700">
+                  <li>Contribution rates, pay basis, and monthly floors or caps are configurable. Monthly limits accumulate across runs in the same calendar month.</li>
+                  <li>Employer shares add to employer cost, not employee deductions. Verify rates before processing; PhilHealth and Pag-IBIG stay off until configured.</li>
+                  <li>13th-month accrual is separate from take-home pay. Unpaid break time is deducted only after elapsed time reaches standard hours plus the configured break duration.</li>
+                </ul>
+              </section>
+            </div>
           </section>
 
           <div className="flex justify-end border-t border-gray-200 pt-4 xl:col-span-2">
@@ -856,10 +923,10 @@ export default function SettingsPage() {
       {settings && (
         <div className="space-y-6">
           <div id="data-settings" className="scroll-mt-32 space-y-6">
-          <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow">
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Database backups</h2>
-              <p className="mt-1 text-sm text-gray-600">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Database backups</h2>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
                 Export a portable Extended JSON backup. Restore replaces application collections and saves a recovery copy first.
               </p>
             </div>
@@ -925,8 +992,8 @@ export default function SettingsPage() {
             </div>
             <BackupScheduleSettings />
           </section>
-          <section id="danger-zone" className="scroll-mt-32 space-y-3 rounded-lg border border-red-300 bg-red-50 p-6 shadow">
-              <h2 className="font-semibold text-red-800">Danger Zone</h2>
+          <section id="danger-zone" className="scroll-mt-32 space-y-3 rounded-xl border border-red-200 bg-red-50 p-5 shadow-sm sm:p-6">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-red-800">Danger zone</h2>
               <h3 className="font-medium text-red-700">Reset business data</h3>
               <p className="text-sm text-red-800">
                 This removes payroll and inventory records after saving a recovery backup. Settings and the database itself are preserved.
@@ -951,9 +1018,9 @@ export default function SettingsPage() {
           </section>
           </div>
           <div id="access-settings" className="scroll-mt-32 grid items-start gap-6 xl:grid-cols-2">
-            <section className="rounded-lg border border-gray-200 bg-white p-6 shadow">
-              <h2 className="text-lg font-semibold text-gray-900">System account</h2>
-              <p className="mt-1 text-sm text-gray-600">
+            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">System account</h2>
+              <p className="mt-1 text-sm leading-6 text-gray-600">
                 Signed in as <span className="font-medium">{adminUsername}</span>. Account credentials are stored in the database as a salted password hash.
               </p>
               {accountError && <p role="alert" className="mt-3 text-sm text-red-600">{accountError}</p>}
@@ -1034,9 +1101,9 @@ export default function SettingsPage() {
                 </div>
               </form>
             </section>
-            <section className="rounded-lg border border-gray-200 bg-white p-6 shadow">
-              <h2 className="text-lg font-semibold text-gray-900">Settings PIN</h2>
-              <p className="mt-1 text-sm text-gray-600">
+            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Settings PIN</h2>
+              <p className="mt-1 text-sm leading-6 text-gray-600">
                 A 4-digit PIN is required each time you open Settings. The initial PIN is 0000; change it here.
               </p>
               {pinChangeError && <p role="alert" className="mt-3 text-sm text-red-600">{pinChangeError}</p>}
@@ -1109,11 +1176,11 @@ export default function SettingsPage() {
       )}
       <section
         id="license-settings"
-        className="scroll-mt-32 space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow"
+        className="scroll-mt-32 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
       >
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Third-party licenses</h2>
-          <p className="mt-1 text-sm text-gray-600">
+          <h2 className="font-display text-xl font-semibold tracking-tight text-ink-900">Third-party licenses</h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
             Package names, versions, and license identifiers are generated from the production dependency lockfile.
             Review each package’s license file for its full terms.
           </p>
